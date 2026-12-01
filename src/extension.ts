@@ -4,6 +4,7 @@ import { CodeSiteActions } from './Actions/CodeSiteActions';
 import { FileActions } from './Actions/FileActions';
 import { PortalActions } from './Actions/PortalActions';
 import { initPac } from './Helpers/Pac';
+import { DataModelService } from './Helpers/DataModel';
 import { SiteState } from './Helpers/Settings';
 import { Terminal } from './Helpers/Terminal';
 
@@ -12,8 +13,9 @@ export function activate(context: vscode.ExtensionContext): void {
     initPac(context);
 
     const state = new SiteState(context.globalState);
-    const portal = new PortalActions(state);
-    const codeSite = new CodeSiteActions(state);
+    const dataModel = new DataModelService(state);
+    const portal = new PortalActions(state, dataModel);
+    const codeSite = new CodeSiteActions(dataModel);
     const files = new FileActions();
     const auth = new AuthActions();
 

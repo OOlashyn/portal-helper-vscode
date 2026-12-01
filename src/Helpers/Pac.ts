@@ -2,6 +2,7 @@ import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { parseWebsites, WebsiteInfo } from './PacParser';
 import { Settings } from './Settings';
 
 const POWER_PLATFORM_TOOLS_ID = 'microsoft-isvexptools.powerplatform-vscode';
@@ -69,4 +70,14 @@ export async function runPacWithProgress(title: string, args: string[]): Promise
         { location: vscode.ProgressLocation.Notification, title, cancellable: false },
         () => runPac(args)
     );
+}
+
+/** Websites from `pac pages list --verbose`, which includes each site's data model. */
+export async function listWebsites(environment?: string, progressTitle?: string): Promise<WebsiteInfo[]> {
+    const args = ['pages', 'list', '--verbose'];
+    if (environment) {
+        args.push('--environment', environment);
+    }
+    const output = progressTitle ? await runPacWithProgress(progressTitle, args) : await runPac(args);
+    return parseWebsites(output);
 }

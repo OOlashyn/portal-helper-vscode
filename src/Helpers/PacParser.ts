@@ -9,9 +9,14 @@ export interface WebsiteInfo {
     index: number;
     id: string;
     name: string;
-    /** Extra columns printed after the name (e.g. URL or data model), joined. */
-    details?: string;
+    /** Data model reported by `pac pages list --verbose` (undefined when not reported or N/A). */
     modelVersion?: ModelVersion;
+    portalId?: string;
+    url?: string;
+    isActive?: boolean;
+    isSpa?: boolean;
+    /** Extra columns that weren't recognised, joined (header-less output only). */
+    details?: string;
 }
 
 export interface AuthProfileInfo {
@@ -30,55 +35,164 @@ export interface AuthProfileInfo {
 const ROW_REGEX = /^\s*\[(\d+)\]\s*(.*)$/;
 const GUID_REGEX = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
-function detectModelVersion(text: string): ModelVersion | undefined {
-    if (/\benhanced\b/i.test(text)) {
+export function parseModelVersion(text: string | undefined): ModelVersion | undefined {
+    if (!text) {
+        return undefined;
+    }
+    if (/\benhanced\b/i.test(text) || text.trim() === '2') {
         return '2';
     }
-    if (/\bstandard\b/i.test(text)) {
+    if (/\bstandard\b/i.test(text) || text.trim() === '1') {
         return '1';
     }
     return undefined;
 }
 
+function parseYesNo(text: string | undefined): boolean | undefined {
+    if (/^yes$/i.test(text ?? '')) {
+        return true;
+    }
+    if (/^no$/i.test(text ?? '')) {
+        return false;
+    }
+    return undefined;
+}
+
+interface HeaderLabel<K extends string> {
+    label: string;
+    key: K;
+}
+
+interface Column<K extends string> {
+    key: K;
+    start: number;
+}
+
+/**
+ * Finds the start offset of each known label in a header line. Labels must be
+ * ordered so multi-word labels come before single words they contain: matches
+ * are blanked out so "Name" doesn't hit inside "Friendly Name".
+ */
+function parseHeader<K extends string>(header: string, labels: HeaderLabel<K>[]): Column<K>[] {
+    const columns: Column<K>[] = [];
+    let masked = header;
+
+    for (const { label, key } of labels) {
+        const match = new RegExp(`(^|\\s)${label}(?=\\s|$)`).exec(masked);
+        if (!match) {
+            continue;
+        }
+        const start = match.index + match[1].length;
+        columns.push({ key, start });
+        masked = masked.slice(0, start) + ' '.repeat(label.length) + masked.slice(start + label.length);
+    }
+
+    return columns.sort((a, b) => a.start - b.start);
+}
+
+/** Slices a fixed-width row by header columns. "N/A" and empty cells are omitted. */
+function sliceRow<K extends string>(line: string, columns: Column<K>[]): Partial<Record<K, string>> {
+    const cells: Partial<Record<K, string>> = {};
+    columns.forEach((column, i) => {
+        const end = i + 1 < columns.length ? columns[i + 1].start : undefined;
+        const value = line.slice(column.start, end).trim();
+        if (value && value.toUpperCase() !== 'N/A') {
+            cells[column.key] = value;
+        }
+    });
+    return cells;
+}
+
+type WebsiteColumn = 'index' | 'id' | 'portalId' | 'name' | 'url' | 'model' | 'spa' | 'active';
+
+const WEBSITE_HEADER_COLUMNS: HeaderLabel<WebsiteColumn>[] = [
+    { label: 'Website Id', key: 'id' },
+    { label: 'Portal Id', key: 'portalId' },
+    { label: 'Friendly Name', key: 'name' },
+    { label: 'Portal Url', key: 'url' },
+    { label: 'Data Model Version', key: 'model' },
+    { label: 'Single Page Application', key: 'spa' },
+    { label: 'Is Site Active', key: 'active' },
+    { label: 'Index', key: 'index' },
+];
+
+function parseWebsiteRowWithoutHeader(index: number, rest: string): WebsiteInfo | undefined {
+    const guid = GUID_REGEX.exec(rest);
+    if (!guid) {
+        return undefined;
+    }
+    const after = rest.slice(guid.index + guid[0].length).trim();
+    // Columns are padded with two or more spaces; single spaces belong to the name.
+    const [name, ...extra] = after.split(/\s{2,}/).filter((part) => part.length > 0);
+    const details = extra.join(' · ') || undefined;
+
+    return {
+        index,
+        id: guid[0].toLowerCase(),
+        name: name ?? '',
+        details,
+        modelVersion: parseModelVersion(details),
+    };
+}
+
+/** Parses `pac pages list` and `pac pages list --verbose`. */
 export function parseWebsites(output: string): WebsiteInfo[] {
+    const lines = output.split(/\r?\n/);
+    const header = lines.find((line) => /^\s*Index\s+Website Id\b/.test(line));
+    const columns = header ? parseHeader(header, WEBSITE_HEADER_COLUMNS) : [];
     const result: WebsiteInfo[] = [];
 
-    for (const line of output.split(/\r?\n/)) {
+    for (const line of lines) {
         const row = ROW_REGEX.exec(line);
         if (!row) {
             continue;
         }
-        const guid = GUID_REGEX.exec(row[2]);
-        if (!guid) {
+        const index = Number(row[1]);
+
+        if (columns.length === 0) {
+            const site = parseWebsiteRowWithoutHeader(index, row[2]);
+            if (site) {
+                result.push(site);
+            }
             continue;
         }
 
-        const rest = row[2].slice(guid.index + guid[0].length).trim();
-        // Columns are padded with two or more spaces; single spaces belong to the name.
-        const [name, ...extra] = rest.split(/\s{2,}/).filter((part) => part.length > 0);
-        const details = extra.join(' · ') || undefined;
+        const cells = sliceRow(line, columns);
+        const id = cells.id && GUID_REGEX.exec(cells.id)?.[0];
+        if (!id) {
+            continue;
+        }
 
-        result.push({
-            index: Number(row[1]),
-            id: guid[0].toLowerCase(),
-            name: name ?? '',
-            details,
-            modelVersion: details ? detectModelVersion(details) : undefined,
-        });
+        const site: WebsiteInfo = { index, id: id.toLowerCase(), name: cells.name ?? '' };
+        if (cells.portalId) {
+            site.portalId = cells.portalId.toLowerCase();
+        }
+        if (cells.url) {
+            site.url = cells.url;
+        }
+        const modelVersion = parseModelVersion(cells.model);
+        if (modelVersion) {
+            site.modelVersion = modelVersion;
+        }
+        const isSpa = parseYesNo(cells.spa);
+        if (isSpa !== undefined) {
+            site.isSpa = isSpa;
+        }
+        const isActive = parseYesNo(cells.active);
+        if (isActive !== undefined) {
+            site.isActive = isActive;
+        }
+        result.push(site);
     }
 
     return result;
 }
 
-interface Column {
-    key: keyof AuthProfileInfo | 'ignored';
-    start: number;
-}
+type AuthColumn = keyof AuthProfileInfo | 'ignored';
 
-// Multi-word labels come first so their words are masked before single-word
-// labels are searched. Older pac versions print "Friendly Name" and "Url";
-// newer ones print "Environment", "Environment Url" and "ERP URL".
-const AUTH_HEADER_COLUMNS: { label: string; key: keyof AuthProfileInfo | 'ignored' }[] = [
+// Older pac versions print "Friendly Name" and "Url"; newer ones print
+// "Environment", "Environment Url" and "ERP URL".
+const AUTH_HEADER_COLUMNS: HeaderLabel<AuthColumn>[] = [
     { label: 'Friendly Name', key: 'friendlyName' },
     { label: 'Environment Url', key: 'url' },
     { label: 'ERP URL', key: 'ignored' },
@@ -93,28 +207,12 @@ const AUTH_HEADER_COLUMNS: { label: string; key: keyof AuthProfileInfo | 'ignore
     { label: 'Environment', key: 'environment' },
 ];
 
-function parseAuthHeader(header: string): Column[] {
-    const columns: Column[] = [];
-    let masked = header;
-
-    for (const { label, key } of AUTH_HEADER_COLUMNS) {
-        const match = new RegExp(`(^|\\s)${label}(?=\\s|$)`).exec(masked);
-        if (!match) {
-            continue;
-        }
-        const start = match.index + match[1].length;
-        columns.push({ key, start });
-        // Blank out the match so "Name" doesn't hit inside "Friendly Name".
-        masked = masked.slice(0, start) + ' '.repeat(label.length) + masked.slice(start + label.length);
-    }
-
-    return columns.sort((a, b) => a.start - b.start);
-}
+const AUTH_TEXT_KEYS = ['kind', 'name', 'friendlyName', 'url', 'user', 'cloud', 'type', 'environment'] as const;
 
 export function parseAuthProfiles(output: string): AuthProfileInfo[] {
     const lines = output.split(/\r?\n/);
     const header = lines.find((line) => /^\s*Index\s+Active\b/.test(line));
-    const columns = header ? parseAuthHeader(header) : [];
+    const columns = header ? parseHeader(header, AUTH_HEADER_COLUMNS) : [];
     const result: AuthProfileInfo[] = [];
 
     for (const line of lines) {
@@ -129,16 +227,12 @@ export function parseAuthProfiles(output: string): AuthProfileInfo[] {
         };
 
         if (columns.length > 0) {
-            columns.forEach((column, i) => {
-                if (column.key === 'index' || column.key === 'active' || column.key === 'ignored') {
-                    return;
+            const cells = sliceRow(line, columns);
+            for (const key of AUTH_TEXT_KEYS) {
+                if (cells[key]) {
+                    profile[key] = cells[key];
                 }
-                const end = i + 1 < columns.length ? columns[i + 1].start : undefined;
-                const value = line.slice(column.start, end).trim();
-                if (value) {
-                    (profile as unknown as Record<string, string>)[column.key] = value;
-                }
-            });
+            }
         } else {
             // No header found: keep the rest of the row as a description.
             const rest = row[2].replace(/^\*\s*/, '').trim();

@@ -2,13 +2,14 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { Commands, MigrationMode } from '../Helpers/Commands';
 import { inputText, pickFolder, pickWebsite, pickYesNo } from '../Helpers/Pickers';
-import { Settings, SiteState } from '../Helpers/Settings';
+import { DataModelService } from '../Helpers/DataModel';
+import { Settings } from '../Helpers/Settings';
 import { Terminal } from '../Helpers/Terminal';
 
 type MigrationAction = 'migrate' | 'status' | 'reset' | 'revert';
 
 export class CodeSiteActions {
-    constructor(private readonly state: SiteState) { }
+    constructor(private readonly dataModel: DataModelService) { }
 
     public async DownloadCodeSite(): Promise<void> {
         const title = 'Download Code Site';
@@ -94,7 +95,7 @@ export class CodeSiteActions {
 
         if (action.value !== 'migrate') {
             if (action.value === 'revert') {
-                await this.state.setModelVersion(website.id, '1');
+                await this.dataModel.expect(website.id, '1');
             }
             Terminal.RunCommand(Commands.MigrateDataModel({ action: action.value, websiteId: website.id, environment }));
             return;
@@ -122,7 +123,7 @@ export class CodeSiteActions {
         }
 
         if (updateDataModelVersion) {
-            await this.state.setModelVersion(website.id, '2');
+            await this.dataModel.expect(website.id, '2');
         }
 
         Terminal.RunCommand(

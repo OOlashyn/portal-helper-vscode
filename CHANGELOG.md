@@ -6,7 +6,7 @@ All notable changes to the Power Pages Helper extension will be documented in th
 
 ### Breaking
 
-- The default data model is now Enhanced (`--modelVersion 2`). Standard Data Model sites: run **Set Data Model Version** once per site, or set `portalHelper.modelVersion` to `1`.
+- The default data model is now Enhanced (`--modelVersion 2`). Active Standard Data Model sites are detected and switched automatically. For inactive sites, run **Set Data Model Version** once per site, or set `portalHelper.modelVersion` to `1`.
 - `portalHelper.downloadLatest.modelVersion` is deprecated in favour of `portalHelper.modelVersion` (the old value is still read when the new one isn't set).
 - Requires VS Code 1.90 or later.
 - Releases are published from `v*` tags instead of every push to `master`.
@@ -25,7 +25,9 @@ All notable changes to the Power Pages Helper extension will be documented in th
 ### Added
 
 - Website picker from `pac pages list`, and auth profile picker from `pac auth list`, with manual entry as a fallback.
+- Data model detection: each site's data model is read from `pac pages list --verbose` once per session, saved per website ID, and used by Download Latest, Upload Portal, Upload Current Portal and Set Data Model Version. A notification tells you when it changes. Can be turned off with `portalHelper.detectModelVersion`.
 - Data model version remembered per website ID, so it survives re-downloading the site.
+- The website picker shows each site's data model, whether it's a code site, and whether it's inactive.
 - Site discovery in the workspace folder or its immediate subfolders, with a picker when several sites are found.
 - New commands: Set Data Model Version, Migrate Data Model, Clone Portal, Download Code Site, Upload Code Site, Show Active Auth Profile.
 - Upload Portal: choose to upload changed content or all content (`--forceUploadAll`).

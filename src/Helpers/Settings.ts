@@ -37,6 +37,10 @@ export class Settings {
         return config().get<string>('environment')?.trim() || undefined;
     }
 
+    public static detectModelVersion(): boolean {
+        return config().get<boolean>('detectModelVersion') ?? true;
+    }
+
     public static skipIncludedEntities(): boolean {
         return config().get<boolean>('downloadPortal.skipIncludedEntities') ?? false;
     }
@@ -82,10 +86,6 @@ export class SiteState {
 
     public getModelVersion(websiteId: string | undefined): ModelVersion | undefined {
         return websiteId ? toModelVersion(this.memento.get<string>(SiteState.key(websiteId))) : undefined;
-    }
-
-    public resolveModelVersion(websiteId: string | undefined): ModelVersion {
-        return this.getModelVersion(websiteId) ?? Settings.defaultModelVersion();
     }
 
     public async setModelVersion(websiteId: string, version: ModelVersion): Promise<void> {

@@ -9,6 +9,7 @@ import {
     pickWebsite,
     pickYesNo,
 } from '../Helpers/Pickers';
+import { DataModelService, modelLabel } from '../Helpers/DataModel';
 import { Settings, SiteState } from '../Helpers/Settings';
 import { Terminal } from '../Helpers/Terminal';
 import { listDeploymentProfiles, PortalSite } from '../Helpers/Workspace';
@@ -16,7 +17,10 @@ import { listDeploymentProfiles, PortalSite } from '../Helpers/Workspace';
 const NO_PROFILE = 'No deployment profile';
 
 export class PortalActions {
-    constructor(private readonly state: SiteState) { }
+    constructor(
+        private readonly state: SiteState,
+        private readonly dataModel: DataModelService
+    ) { }
 
     public ListPortals(): void {
         Terminal.RunCommand(Commands.PagesList(Settings.environment()));
@@ -54,9 +58,12 @@ export class PortalActions {
             excludeEntities = picked;
         }
 
+        // The website list reports the data model of active sites; use it when available.
+        const saved = this.state.getModelVersion(website.id);
         const modelVersion = await pickModelVersion(
-            this.state.getModelVersion(website.id) ?? website.modelVersion ?? Settings.defaultModelVersion(),
-            `${title}: data model`
+            website.modelVersion ?? saved ?? Settings.defaultModelVersion(),
+            `${title}: data model`,
+            website.modelVersion ? 'detected' : saved ? 'saved' : 'default'
         );
         if (!modelVersion) {
             return;
@@ -67,7 +74,7 @@ export class PortalActions {
             return;
         }
 
-        await this.state.setModelVersion(website.id, modelVersion);
+        await this.dataModel.remember(website.id, modelVersion);
 
         Terminal.RunCommand(
             Commands.Download({
@@ -98,7 +105,7 @@ export class PortalActions {
                 overwrite: true,
                 includeEntities: Settings.latestIncludeEntities(),
                 excludeEntities: Settings.latestExcludeEntities(),
-                modelVersion: this.state.resolveModelVersion(site.websiteId),
+                modelVersion: (await this.dataModel.resolve(site.websiteId, site.name)).version,
                 environment: Settings.environment(),
             })
         );
@@ -116,7 +123,8 @@ export class PortalActions {
             return;
         }
 
-        let modelVersion: ModelVersion | undefined = this.state.resolveModelVersion(site.websiteId);
+        const resolved = await this.dataModel.resolve(site.websiteId, site.name);
+        let modelVersion: ModelVersion | undefined = resolved.version;
         let deploymentProfile: string | undefined;
         let forceUploadAll = false;
 
@@ -134,7 +142,7 @@ export class PortalActions {
                 deploymentProfile = choice === NO_PROFILE ? undefined : choice;
             }
 
-            modelVersion = await pickModelVersion(modelVersion, `${title}: data model`);
+            modelVersion = await pickModelVersion(modelVersion, `${title}: data model`, resolved.source);
             if (!modelVersion) {
                 return;
             }
@@ -152,7 +160,7 @@ export class PortalActions {
             forceUploadAll = force.value;
 
             if (site.websiteId) {
-                await this.state.setModelVersion(site.websiteId, modelVersion);
+                await this.dataModel.remember(site.websiteId, modelVersion);
             }
         }
 
@@ -174,14 +182,21 @@ export class PortalActions {
             return;
         }
 
-        const version = await pickModelVersion(this.state.resolveModelVersion(site.websiteId), `${title}: ${site.name}`);
+        // Always ask the server here, even if the site was checked earlier this session.
+        const detected = await this.dataModel.detect(site.websiteId!, site.name);
+        const saved = this.state.getModelVersion(site.websiteId);
+        const version = await pickModelVersion(
+            detected ?? saved ?? Settings.defaultModelVersion(),
+            `${title}: ${site.name}`,
+            detected ? 'detected' : saved ? 'saved' : 'default'
+        );
         if (!version) {
             return;
         }
 
-        await this.state.setModelVersion(site.websiteId!, version);
+        await this.dataModel.remember(site.websiteId!, version);
         vscode.window.showInformationMessage(
-            `Power Pages Helper: ${site.name} will use data model version ${version} (${version === '2' ? 'Enhanced' : 'Standard'}).`
+            `Power Pages Helper: ${site.name} will use data model version ${version} (${modelLabel(version)}).`
         );
     }
 

@@ -191,6 +191,11 @@
 						],
 						"markdownDescription": "Default data model version (`--modelVersion`) for sites that have no saved version. The version you pick when downloading a site, or set with **Set Data Model Version**, is remembered per website ID and takes precedence. Set this in **User** settings: `pac pages download` replaces the site folder, including any `.vscode` folder inside it."
 					},
+					"portalHelper.detectModelVersion": {
+						"type": "boolean",
+						"default": true,
+						"markdownDescription": "Check each site's data model with `pac pages list --verbose` (once per session per site) and save it automatically. Turn off to skip the check and use the saved or default version."
+					},
 					"portalHelper.environment": {
 						"type": "string",
 						"default": "",

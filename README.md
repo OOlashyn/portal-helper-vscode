@@ -57,18 +57,20 @@ On `.webpage.yml`, `.basicform.yml` and `.advancedformstep.yml` files in the Exp
 
 ## Data model version
 
-Every download and upload passes `--modelVersion`. The version is chosen in this order:
+Every download and upload passes `--modelVersion`, and the extension works out the right value for you:
 
-1. The version saved for the website ID: picked in **Download Portal** or **Upload Portal**, set with **Set Data Model Version**, or changed by **Migrate Data Model**. It is stored by the extension, so re-downloading the site doesn't lose it.
-2. The `portalHelper.modelVersion` setting (default `2`, Enhanced Data Model).
+1. **Detected**: the first time a site is used in a VS Code session, the extension runs `pac pages list --verbose`, which reports the data model of each active site. The result is saved for that website ID, and you get a notification when it differs from what was used before (for example a Standard Data Model site, or a site that was migrated).
+2. **Saved**: the version saved for the website ID: detected earlier, picked in **Download Portal** or **Upload Portal**, set with **Set Data Model Version**, or changed by **Migrate Data Model**. It is stored by the extension, so re-downloading the site doesn't lose it.
+3. **Default**: the `portalHelper.modelVersion` setting (default `2`, Enhanced Data Model).
 
-If you work with Standard Data Model sites, run **Set Data Model Version** once per site, or set `portalHelper.modelVersion` to `1`.
+The downloaded files look the same for both data models, so detection needs the site to be active in the environment of the current auth profile (or `portalHelper.environment`). For inactive sites, or when `pac` can't be reached, the saved or default version is used. Pickers mark the preselected version as *detected*, *saved* or *default*. Turn detection off with `portalHelper.detectModelVersion`.
 
 ## Settings
 
 | Setting | Description |
 | ------- | ----------- |
 | `portalHelper.modelVersion` | Default data model version for sites without a saved version (`2` Enhanced, `1` Standard) |
+| `portalHelper.detectModelVersion` | Detect each site's data model with `pac pages list --verbose` (default on) |
 | `portalHelper.environment` | Optional `--environment` (ID or URL) for `pac pages` commands. Empty uses the active auth profile |
 | `portalHelper.pacPath` | Command or full path used to read `pac pages list` / `pac auth list` for the pickers |
 | `portalHelper.downloadPortal.skipIncludedEntities` | Skip the Included Entities step in Download Portal |

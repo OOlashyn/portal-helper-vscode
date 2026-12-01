@@ -19,15 +19,11 @@ describe('parseWebsites', () => {
                 index: 1,
                 id: 'f88b70cc-580b-4f1a-87c3-41debefeb902',
                 name: 'Starter Portal',
-                details: undefined,
-                modelVersion: undefined,
             },
             {
                 index: 2,
                 id: '076e1e6b-29b4-4d39-a4b4-4b2b4d4c4f11',
                 name: 'Partner site - partner-abc',
-                details: undefined,
-                modelVersion: undefined,
             },
         ]);
     });
@@ -48,6 +44,48 @@ describe('parseWebsites', () => {
                 [2, '438c0d1d-9af3-ed11-8848-000d3ab37fd0', 'Site V2 - site-qq64a', undefined],
             ]
         );
+    });
+
+    it('parses pac pages list --verbose, including the data model', () => {
+        const output = [
+            'Completed listing Power Pages websites',
+            '',
+            ' Index      Website Id                                         Portal Id                                Friendly Name                                                Portal Url                                                   Data Model Version   Single Page Application    Is Site Active  ',
+            '',
+            ' [1]        2177957a-4c8e-4ef5-b836-43f8403236ef               N/A                                      BYOC Blank Site                                              N/A                                                          N/A                  Yes                        No              ',
+            ' [2]        c9a088bc-3409-48a4-9650-f11fe353b5b6               7673b70d-e689-46d3-bde9-77b54b020c55     Permission Test - site-43a00                                 https://site-43a00.powerappsportals.com/                     Enhanced             No                         Yes             ',
+            ' [3]        0fa745c3-61d2-ed11-a7c6-000d3ab37fd0               1f2e3d4c-0000-4000-8000-000000000001     Legacy Portal                                                https://legacy.powerappsportals.com/                         Standard             No                         Yes             ',
+        ].join('\r\n');
+
+        assert.deepStrictEqual(parseWebsites(output), [
+            {
+                index: 1,
+                id: '2177957a-4c8e-4ef5-b836-43f8403236ef',
+                name: 'BYOC Blank Site',
+                isSpa: true,
+                isActive: false,
+            },
+            {
+                index: 2,
+                id: 'c9a088bc-3409-48a4-9650-f11fe353b5b6',
+                name: 'Permission Test - site-43a00',
+                portalId: '7673b70d-e689-46d3-bde9-77b54b020c55',
+                url: 'https://site-43a00.powerappsportals.com/',
+                modelVersion: '2',
+                isSpa: false,
+                isActive: true,
+            },
+            {
+                index: 3,
+                id: '0fa745c3-61d2-ed11-a7c6-000d3ab37fd0',
+                name: 'Legacy Portal',
+                portalId: '1f2e3d4c-0000-4000-8000-000000000001',
+                url: 'https://legacy.powerappsportals.com/',
+                modelVersion: '1',
+                isSpa: false,
+                isActive: true,
+            },
+        ]);
     });
 
     it('keeps extra columns and detects the data model', () => {

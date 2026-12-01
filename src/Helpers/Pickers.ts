@@ -1,8 +1,8 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import type { ModelVersion } from './Commands';
-import { AuthProfileInfo, parseAuthProfiles, parseWebsites } from './PacParser';
-import { runPacWithProgress } from './Pac';
+import { AuthProfileInfo, parseAuthProfiles, WebsiteInfo } from './PacParser';
+import { listWebsites, runPacWithProgress } from './Pac';
 import { findPortalSites, PortalSite, readSite } from './Workspace';
 import {
     normalizeEntityList,
@@ -146,16 +146,22 @@ async function inputWebsiteId(title: string): Promise<PickedWebsite | undefined>
     return id ? { id: id.toLowerCase() } : undefined;
 }
 
-/** Lists websites with `pac pages list` and lets the user pick one; falls back to typing the ID. */
-export async function pickWebsite(title: string, environment?: string): Promise<PickedWebsite | undefined> {
-    const args = ['pages', 'list'];
-    if (environment) {
-        args.push('--environment', environment);
-    }
+function websiteDetail(site: WebsiteInfo): string | undefined {
+    const parts = [
+        site.modelVersion === '2' ? 'Enhanced Data Model' : site.modelVersion === '1' ? 'Standard Data Model' : undefined,
+        site.isSpa ? 'Code site (SPA)' : undefined,
+        site.isActive === false ? 'Inactive' : undefined,
+        site.url,
+        site.details,
+    ];
+    return parts.filter(Boolean).join(' · ') || undefined;
+}
 
-    let websites;
+/** Lists websites with `pac pages list --verbose` and lets the user pick one; falls back to typing the ID. */
+export async function pickWebsite(title: string, environment?: string): Promise<PickedWebsite | undefined> {
+    let websites: WebsiteInfo[];
     try {
-        websites = parseWebsites(await runPacWithProgress('Power Pages Helper: Loading websites...', args));
+        websites = await listWebsites(environment, 'Power Pages Helper: Loading websites...');
     } catch (error) {
         vscode.window.showWarningMessage(
             `Power Pages Helper: Could not list websites, enter the ID instead. ${(error as Error).message}`
@@ -166,7 +172,7 @@ export async function pickWebsite(title: string, environment?: string): Promise<
     const items: ValueItem<PickedWebsite | typeof MANUAL>[] = websites.map((site) => ({
         label: site.name || site.id,
         description: site.id,
-        detail: site.details,
+        detail: websiteDetail(site),
         value: { id: site.id, name: site.name, modelVersion: site.modelVersion },
     }));
     items.push({ label: '$(edit) Enter website ID...', value: MANUAL });
@@ -215,14 +221,18 @@ export async function pickAuthProfile(title: string): Promise<AuthProfileInfo | 
     return index ? { index: Number(index), active: false } : undefined;
 }
 
-export async function pickModelVersion(current: ModelVersion, title: string): Promise<ModelVersion | undefined> {
+export async function pickModelVersion(
+    current: ModelVersion,
+    title: string,
+    note: 'current' | 'detected' | 'saved' | 'default' = 'current'
+): Promise<ModelVersion | undefined> {
     const items: ValueItem<ModelVersion>[] = [
         { label: '2', description: 'Enhanced Data Model', value: '2' },
         { label: '1', description: 'Standard Data Model', value: '1' },
     ];
     for (const item of items) {
         if (item.value === current) {
-            item.description += ' (current)';
+            item.description += ` (${note})`;
         }
     }
     items.sort((a, b) => Number(b.value === current) - Number(a.value === current));
