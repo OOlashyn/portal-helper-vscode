@@ -1,0 +1,123 @@
+import * as assert from 'assert';
+import { parseAuthProfiles, parseWebsites } from '../Helpers/PacParser';
+
+describe('parseWebsites', () => {
+    it('parses pac pages list output', () => {
+        const output = [
+            'Connected as user@contoso.com',
+            'Connected to... Contoso Dev',
+            '',
+            'Completed listing Power Pages websites',
+            'Index Website Id                           Friendly Name',
+            '[1]   F88B70CC-580B-4F1A-87C3-41DEBEFEB902 Starter Portal',
+            '[2]   076e1e6b-29b4-4d39-a4b4-4b2b4d4c4f11 Partner site - partner-abc',
+            '',
+        ].join('\r\n');
+
+        assert.deepStrictEqual(parseWebsites(output), [
+            {
+                index: 1,
+                id: 'f88b70cc-580b-4f1a-87c3-41debefeb902',
+                name: 'Starter Portal',
+                details: undefined,
+                modelVersion: undefined,
+            },
+            {
+                index: 2,
+                id: '076e1e6b-29b4-4d39-a4b4-4b2b4d4c4f11',
+                name: 'Partner site - partner-abc',
+                details: undefined,
+                modelVersion: undefined,
+            },
+        ]);
+    });
+
+    it('parses the current padded layout with leading spaces', () => {
+        const output = [
+            ' Index      Website Id                                         Friendly Name                     ',
+            '',
+            ' [1]        2177957a-4c8e-4ef5-b836-43f8403236ef               BYOC Blank Site                   ',
+            ' [2]        438c0d1d-9af3-ed11-8848-000d3ab37fd0               Site V2 - site-qq64a              ',
+        ].join('\r\n');
+
+        const sites = parseWebsites(output);
+        assert.deepStrictEqual(
+            sites.map((s) => [s.index, s.id, s.name, s.details]),
+            [
+                [1, '2177957a-4c8e-4ef5-b836-43f8403236ef', 'BYOC Blank Site', undefined],
+                [2, '438c0d1d-9af3-ed11-8848-000d3ab37fd0', 'Site V2 - site-qq64a', undefined],
+            ]
+        );
+    });
+
+    it('keeps extra columns and detects the data model', () => {
+        const output =
+            '[1]   f88b70cc-580b-4f1a-87c3-41debefeb902   Starter Portal   https://starter.powerappsportals.com   Enhanced';
+        const [site] = parseWebsites(output);
+        assert.strictEqual(site.name, 'Starter Portal');
+        assert.strictEqual(site.details, 'https://starter.powerappsportals.com · Enhanced');
+        assert.strictEqual(site.modelVersion, '2');
+    });
+
+    it('returns an empty list when there are no rows', () => {
+        assert.deepStrictEqual(parseWebsites('Error: no profile\n'), []);
+    });
+});
+
+describe('parseAuthProfiles', () => {
+    it('parses the documented pac auth list output', () => {
+        const output = [
+            'Index Active Kind      Name Friendly Name                   Url                                 User                                     Cloud  Type',
+            '[1]   *      UNIVERSAL      Personal Productivity (Default) https://x.crm.dynamics.com/         user@contoso.onmicrosoft.com             Public User',
+            '[2]          UNIVERSAL Dev  Contoso Dev                     https://dev.crm.dynamics.com/       user@contoso.onmicrosoft.com             Public User',
+        ].join('\n');
+
+        const profiles = parseAuthProfiles(output);
+
+        assert.deepStrictEqual(profiles[0], {
+            index: 1,
+            active: true,
+            kind: 'UNIVERSAL',
+            friendlyName: 'Personal Productivity (Default)',
+            url: 'https://x.crm.dynamics.com/',
+            user: 'user@contoso.onmicrosoft.com',
+            cloud: 'Public',
+            type: 'User',
+        });
+        assert.strictEqual(profiles[1].index, 2);
+        assert.strictEqual(profiles[1].active, false);
+        assert.strictEqual(profiles[1].name, 'Dev');
+        assert.strictEqual(profiles[1].friendlyName, 'Contoso Dev');
+    });
+
+    it('parses the newer pac auth list columns (Environment, Environment Url, ERP URL)', () => {
+        const output = [
+            'Index Active Kind      Name User                     Cloud  Type Environment       Environment Url                     ERP URL',
+            '[1]   *      UNIVERSAL      user@contoso.example.com Public User Contoso Sandbox   https://org1.crm4.dynamics.com/     ',
+            '[2]          UNIVERSAL Dev  user@contoso.example.com Public User Contoso Dev       https://org2.crm4.dynamics.com/     ',
+        ].join('\n');
+
+        const [first, second] = parseAuthProfiles(output);
+
+        assert.deepStrictEqual(first, {
+            index: 1,
+            active: true,
+            kind: 'UNIVERSAL',
+            user: 'user@contoso.example.com',
+            cloud: 'Public',
+            type: 'User',
+            environment: 'Contoso Sandbox',
+            url: 'https://org1.crm4.dynamics.com/',
+        });
+        assert.strictEqual(second.name, 'Dev');
+        assert.strictEqual(second.environment, 'Contoso Dev');
+        assert.strictEqual(second.active, false);
+    });
+
+    it('falls back to the raw row without a header', () => {
+        const profiles = parseAuthProfiles('[3]   *      UNIVERSAL   Contoso   https://c.crm.dynamics.com/');
+        assert.strictEqual(profiles[0].index, 3);
+        assert.strictEqual(profiles[0].active, true);
+        assert.strictEqual(profiles[0].friendlyName, 'UNIVERSAL · Contoso · https://c.crm.dynamics.com/');
+    });
+});

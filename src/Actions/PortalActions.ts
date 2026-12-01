@@ -1,387 +1,239 @@
-import * as vscode from "vscode";
-import { Terminal } from "../Helpers/Terminal";
-import { Commands } from "../Helpers/Commands";
-import { VSCodeHelper } from "../Helpers/VSCodeHelper";
+import * as vscode from 'vscode';
+import { Commands, ModelVersion } from '../Helpers/Commands';
+import {
+    inputText,
+    pickEntities,
+    pickFolder,
+    pickModelVersion,
+    pickPortalSite,
+    pickWebsite,
+    pickYesNo,
+} from '../Helpers/Pickers';
+import { Settings, SiteState } from '../Helpers/Settings';
+import { Terminal } from '../Helpers/Terminal';
+import { listDeploymentProfiles, PortalSite } from '../Helpers/Workspace';
 
-import * as yaml from "js-yaml";
-import { EntityPicker } from "../Helpers/EntityPicker";
+const NO_PROFILE = 'No deployment profile';
 
-interface IPortalConfig {
-  portalId: string;
-  portalPath: string;
-}
-
-interface IEntity {
-  displayName: string;
-  schemaName: string;
-}
-
-interface IPAWebsite {
-  adx_name: string;
-  adx_website_language: number;
-  adx_websiteid: string;
-  adx_headerwebtemplateid?: string;
-  adx_footerwebtemplateid?: string;
-  adx_defaultlanguage?: string;
-  [x: string]: any;
-}
 export class PortalActions {
-  private _context: vscode.ExtensionContext;
+    constructor(private readonly state: SiteState) { }
 
-  constructor(context: vscode.ExtensionContext) {
-    this._context = context;
-  }
-
-  public async ListPortals() {
-    vscode.window.showInformationMessage(
-      "Portal Helper: List of Available Portals"
-    );
-
-    Terminal.RunCommand(Commands.PortalList());
-  }
-
-  public async DownloadPortal() {
-    vscode.window.showInformationMessage(
-      "Portal Helper: Download specific portal"
-    );
-
-    const localPortalPathOptions: vscode.InputBoxOptions = {
-      prompt:
-        "Enter local path where portal will be downloaded or c for current folder",
-      placeHolder: "Local path C:\\Code\\Portals",
-    };
-
-    let localPortalPath = await vscode.window.showInputBox(
-      localPortalPathOptions
-    );
-
-    if (!localPortalPath) {
-      vscode.window.showErrorMessage(
-        "Portal Helper: You need to provide local path for Portal to be downloaded into"
-      );
-      return;
+    public ListPortals(): void {
+        Terminal.RunCommand(Commands.PagesList(Settings.environment()));
     }
 
-    if (localPortalPath === "c" && vscode.workspace.workspaceFolders) {
-      localPortalPath = vscode.workspace.workspaceFolders[0].uri.fsPath;
-    }
+    public async DownloadPortal(): Promise<void> {
+        const title = 'Download Portal';
+        const environment = Settings.environment();
 
-    const websiteIdOptions: vscode.InputBoxOptions = {
-      prompt: "Provide Id of the portal to download",
-      placeHolder: "Id like 00000000-0000-0000-0000-000000000000",
-    };
+        const targetPath = await pickFolder(`${title}: folder to download the site into`);
+        if (!targetPath) {
+            return;
+        }
 
-    const websiteId = await vscode.window.showInputBox(websiteIdOptions);
+        const website = await pickWebsite(`${title}: website`, environment);
+        if (!website) {
+            return;
+        }
 
-    if (!websiteId) {
-      vscode.window.showErrorMessage(
-        "Portal Helper: You need to provide id of the website"
-      );
-      return;
-    }
+        let includeEntities = '';
+        if (!Settings.skipIncludedEntities()) {
+            const picked = await pickEntities(`${title}: entities to include (optional)`);
+            if (picked === undefined) {
+                return;
+            }
+            includeEntities = picked;
+        }
 
-    const isSkipIncludedEntities = vscode.workspace
-      .getConfiguration("portalHelper.downloadPortal")
-      .get("skipIncludedEntities");
+        let excludeEntities = '';
+        if (!Settings.skipExcludedEntities()) {
+            const picked = await pickEntities(`${title}: entities to exclude (optional)`);
+            if (picked === undefined) {
+                return;
+            }
+            excludeEntities = picked;
+        }
 
-    let includedEntities: string = "";
-
-    if (!isSkipIncludedEntities) {
-      const entitiesToIncludeArr = await EntityPicker(
-        "Select entities to include (optional)"
-      );
-
-      if (entitiesToIncludeArr.length !== 0) {
-        includedEntities = entitiesToIncludeArr.map((el) => el.value).join(",");
-      }
-    }
-
-    let excludedEntities: string = "";
-
-    const isSkipExcludedEntities = vscode.workspace
-      .getConfiguration("portalHelper.downloadPortal")
-      .get("skipExcludedEntities");
-
-    if (!isSkipExcludedEntities) {
-      const entitiesToExcludeArr = await EntityPicker(
-        "Select entities to exclude (optional)"
-      );
-
-      if (entitiesToExcludeArr.length !== 0) {
-        excludedEntities = entitiesToExcludeArr.map((el) => el.value).join(",");
-      }
-    }
-
-    const modelVersionItems: string[] = ["1", "2"];
-
-    const modelVersionOptions: vscode.QuickPickOptions = {
-      canPickMany: false,
-      placeHolder:
-        "Select version 2 if you are using Enhanced Data Model (optional)",
-    };
-
-    const modelVersionPortal = await vscode.window.showQuickPick(
-      modelVersionItems,
-      modelVersionOptions
-    );
-
-    const overwriteOptionsItems: string[] = ["Yes", "No"];
-
-    const overwriteOptions: vscode.QuickPickOptions = {
-      canPickMany: false,
-      placeHolder: "Overwrite existing portal (optional)",
-    };
-
-    const overwritePortal = await vscode.window.showQuickPick(
-      overwriteOptionsItems,
-      overwriteOptions
-    );
-
-    Terminal.RunCommand(
-      Commands.DownloadPortal(
-        localPortalPath,
-        websiteId,
-        overwritePortal,
-        includedEntities,
-        excludedEntities,
-        modelVersionPortal
-      )
-    );
-  }
-
-  public async DownloadLatestPortal() {
-    vscode.window.showInformationMessage(
-      "Portal Helper: Download Latest portal"
-    );
-
-    if (vscode.workspace.workspaceFolders) {
-      const filePath = vscode.Uri.joinPath(
-        vscode.workspace.workspaceFolders[0].uri,
-        "website.yml"
-      );
-
-      let webSiteDocument;
-
-      try {
-        webSiteDocument = await vscode.workspace.openTextDocument(filePath);
-      } catch (error) {
-        vscode.window.showErrorMessage(
-          `Portal Helper: website.yml wasn't found in the directory`
+        const modelVersion = await pickModelVersion(
+            this.state.getModelVersion(website.id) ?? website.modelVersion ?? Settings.defaultModelVersion(),
+            `${title}: data model`
         );
-        return;
-      }
+        if (!modelVersion) {
+            return;
+        }
 
-      if (webSiteDocument) {
-        const webSiteInfoText = webSiteDocument.getText();
+        const overwrite = await pickYesNo(title, 'Overwrite existing local files?');
+        if (overwrite === undefined) {
+            return;
+        }
 
-        const webSiteInfo = yaml.load(webSiteInfoText) as IPAWebsite;
-
-        const { parentFolderPath } = VSCodeHelper.GetFileAndFolderFromURI(
-          vscode.workspace.workspaceFolders[0].uri
-        );
+        await this.state.setModelVersion(website.id, modelVersion);
 
         Terminal.RunCommand(
-          Commands.DownloadPortal(
-            parentFolderPath,
-            webSiteInfo.adx_websiteid,
-            "Yes",
-            vscode.workspace
-              .getConfiguration("portalHelper.downloadLatest")
-              .get("includeEntities"),
-            vscode.workspace
-              .getConfiguration("portalHelper.downloadLatest")
-              .get("excludeEntities"),
-            vscode.workspace
-              .getConfiguration("portalHelper.downloadLatest")
-              .get("modelVersion")
-          )
+            Commands.Download({
+                path: targetPath,
+                websiteId: website.id,
+                overwrite,
+                includeEntities,
+                excludeEntities,
+                modelVersion,
+                environment,
+            })
         );
-      } else {
-        vscode.window.showErrorMessage(
-          `Portal Helper: website.yml wasn't found in the directory`
-        );
-      }
-    } else {
-      vscode.window.showErrorMessage(
-        "Portal Helper: You need to have at least one folder open"
-      );
-    }
-  }
-
-  public async UploadPortal(currentPortal?: boolean) {
-    vscode.window.showInformationMessage("Portal Helper: Upload portal");
-
-    const localPortalPathOptions: vscode.InputBoxOptions = {
-      prompt:
-        "Enter local path from where portal will be uploaded or c for current folder",
-      placeHolder: "Local path C:\\Code\\Portals\\starter-portal",
-    };
-
-    let localPortalPath = !currentPortal
-      ? await vscode.window.showInputBox(localPortalPathOptions)
-      : "c";
-
-    if (!localPortalPath) {
-      vscode.window.showErrorMessage(
-        "Portal Helper: You need to provide local path for Portal to be uploaded from"
-      );
-      return;
     }
 
-    if (localPortalPath === "c" && vscode.workspace.workspaceFolders) {
-      localPortalPath = vscode.workspace.workspaceFolders[0].uri.fsPath;
-    } else {
-      vscode.window.showErrorMessage(
-        "Portal Helper: You need to provide local path for Portal to be uploaded from"
-      );
-      return;
-    }
-
-    let deploymentProfile: string | undefined = undefined;
-
-    if (!currentPortal) {
-      let deploymentProfileOptionsItems: string[] = ["No Profile (default)"];
-
-      const deploymentProfilQuickPickOptions: vscode.QuickPickOptions = {
-        canPickMany: false,
-        placeHolder: "Deployment profile (optional)",
-      };
-
-      if (vscode.workspace.workspaceFolders) {
-        const deploymentProfilesUri = vscode.Uri.joinPath(
-          vscode.workspace.workspaceFolders[0].uri,
-          "deployment-profiles"
-        );
-
-        const deploymentProfilesFolderExists = await VSCodeHelper.Exists(
-          deploymentProfilesUri
-        );
-
-        if (deploymentProfilesFolderExists) {
-          const deploymentProfiles: [string, vscode.FileType][] =
-            await vscode.workspace.fs.readDirectory(deploymentProfilesUri);
-          if (deploymentProfiles.length > 0) {
-            for (let index = 0; index < deploymentProfiles.length; index++) {
-              const folderElement = deploymentProfiles[index];
-              const extIndex = folderElement[0].indexOf(".deployment.yml");
-              if (
-                folderElement[1] === vscode.FileType.File &&
-                extIndex !== -1
-              ) {
-                deploymentProfileOptionsItems.push(
-                  folderElement[0].slice(0, extIndex)
-                );
-              }
-            }
-          }
+    public async DownloadLatestPortal(): Promise<void> {
+        const site = await pickPortalSite({ title: 'Download Latest', autoSelectSingle: true });
+        if (!site || !this.requireWebsiteId(site)) {
+            return;
         }
-      }
 
-      deploymentProfile =
-        deploymentProfileOptionsItems.length > 1
-          ? await vscode.window.showQuickPick(
-              deploymentProfileOptionsItems,
-              deploymentProfilQuickPickOptions
-            )
-          : undefined;
+        // pac creates the site folder inside --path, so download into the parent folder.
+        const parentPath = vscode.Uri.joinPath(site.root, '..').fsPath;
 
-      if (deploymentProfile === "No Profile (default)") {
-        deploymentProfile = undefined;
-      }
-    }
-
-    Terminal.RunCommand(
-      Commands.UploadPortal(localPortalPath, deploymentProfile)
-    );
-  }
-
-  public async BootstrapMigrate() {
-    vscode.window.showInformationMessage("Portal Helper: Bootstrap Migrate");
-
-    const localPortalPathOptions: vscode.InputBoxOptions = {
-      prompt:
-        "Enter local path from where portal will be uploaded or c for current folder",
-      placeHolder: "Local path C:\\Code\\Portals\\starter-portal",
-    };
-
-    let localPortalPath = await vscode.window.showInputBox(
-      localPortalPathOptions
-    );
-
-    if (!localPortalPath) {
-      vscode.window.showErrorMessage(
-        "Portal Helper: You need to provide local path for Portal to be migrated from"
-      );
-      return;
-    }
-
-    if (localPortalPath === "c" && vscode.workspace.workspaceFolders) {
-      localPortalPath = vscode.workspace.workspaceFolders[0].uri.fsPath;
-    } else {
-      vscode.window.showErrorMessage(
-        "Portal Helper: You need to provide local path for Portal to be migrated from"
-      );
-      return;
-    }
-
-    Terminal.RunCommand(Commands.BootstrapMigrate(localPortalPath));
-  }
-
-  public async CreateCustomJS(selectedUri: vscode.Uri) {
-    vscode.window.showInformationMessage("Portal Helper: Create Custom JS");
-
-    VSCodeHelper.CreateCustomPage(selectedUri, "js");
-  }
-
-  public async CreateCustomCSS(selectedUri: vscode.Uri) {
-    vscode.window.showInformationMessage("Portal Helper: Create Custom CSS");
-
-    VSCodeHelper.CreateCustomPage(selectedUri, "css");
-  }
-
-  public async CreateDeploymentProfile() {
-    vscode.window.showInformationMessage(
-      "Portal Helper: Create Deployment Profile"
-    );
-
-    const deploymentProfileOptions: vscode.InputBoxOptions = {
-      prompt: "Enter name of the profile",
-      placeHolder: "dev | test | etc...",
-    };
-
-    let deploymentProfileName = await vscode.window.showInputBox(
-      deploymentProfileOptions
-    );
-
-    if (!deploymentProfileName) {
-      vscode.window.showErrorMessage(
-        "Portal Helper: You need to provide a name for the profile"
-      );
-      return;
-    }
-
-    if (vscode.workspace.workspaceFolders) {
-      const deploymentProfilesFolderUri = vscode.Uri.joinPath(
-        vscode.workspace.workspaceFolders[0].uri,
-        "deployment-profiles"
-      );
-
-      const deploymentProfilesFolderExists = await VSCodeHelper.Exists(
-        deploymentProfilesFolderUri
-      );
-
-      if (!deploymentProfilesFolderExists) {
-        const directory = await vscode.workspace.fs.createDirectory(
-          deploymentProfilesFolderUri
+        Terminal.RunCommand(
+            Commands.Download({
+                path: parentPath,
+                websiteId: site.websiteId!,
+                overwrite: true,
+                includeEntities: Settings.latestIncludeEntities(),
+                excludeEntities: Settings.latestExcludeEntities(),
+                modelVersion: this.state.resolveModelVersion(site.websiteId),
+                environment: Settings.environment(),
+            })
         );
-      }
-
-      const newDeploymentProfile = vscode.Uri.joinPath(
-        deploymentProfilesFolderUri,
-        `${deploymentProfileName}.deployment.yml`
-      );
-
-      VSCodeHelper.CreateFile(newDeploymentProfile);
     }
-  }
+
+    public async UploadPortal(currentPortal = false): Promise<void> {
+        const title = currentPortal ? 'Upload Current Portal' : 'Upload Portal';
+
+        const site = await pickPortalSite({
+            title,
+            autoSelectSingle: currentPortal,
+            allowBrowse: !currentPortal,
+        });
+        if (!site) {
+            return;
+        }
+
+        let modelVersion: ModelVersion | undefined = this.state.resolveModelVersion(site.websiteId);
+        let deploymentProfile: string | undefined;
+        let forceUploadAll = false;
+
+        if (!currentPortal) {
+            const profiles = await listDeploymentProfiles(site.root);
+            if (profiles.length > 0) {
+                const choice = await vscode.window.showQuickPick([NO_PROFILE, ...profiles], {
+                    title,
+                    placeHolder: 'Deployment profile (--deploymentProfile)',
+                    ignoreFocusOut: true,
+                });
+                if (!choice) {
+                    return;
+                }
+                deploymentProfile = choice === NO_PROFILE ? undefined : choice;
+            }
+
+            modelVersion = await pickModelVersion(modelVersion, `${title}: data model`);
+            if (!modelVersion) {
+                return;
+            }
+
+            const force = await vscode.window.showQuickPick(
+                [
+                    { label: 'Changed content only', value: false },
+                    { label: 'All content', description: '--forceUploadAll', value: true },
+                ],
+                { title, placeHolder: 'What to upload', ignoreFocusOut: true }
+            );
+            if (!force) {
+                return;
+            }
+            forceUploadAll = force.value;
+
+            if (site.websiteId) {
+                await this.state.setModelVersion(site.websiteId, modelVersion);
+            }
+        }
+
+        Terminal.RunCommand(
+            Commands.Upload({
+                path: site.root.fsPath,
+                deploymentProfile,
+                modelVersion,
+                forceUploadAll,
+                environment: Settings.environment(),
+            })
+        );
+    }
+
+    public async SetModelVersion(): Promise<void> {
+        const title = 'Set Data Model Version';
+        const site = await pickPortalSite({ title, autoSelectSingle: true, allowBrowse: true });
+        if (!site || !this.requireWebsiteId(site)) {
+            return;
+        }
+
+        const version = await pickModelVersion(this.state.resolveModelVersion(site.websiteId), `${title}: ${site.name}`);
+        if (!version) {
+            return;
+        }
+
+        await this.state.setModelVersion(site.websiteId!, version);
+        vscode.window.showInformationMessage(
+            `Power Pages Helper: ${site.name} will use data model version ${version} (${version === '2' ? 'Enhanced' : 'Standard'}).`
+        );
+    }
+
+    public async BootstrapMigrate(): Promise<void> {
+        const site = await pickPortalSite({ title: 'Migrate to Bootstrap 5', autoSelectSingle: false, allowBrowse: true });
+        if (!site) {
+            return;
+        }
+
+        Terminal.RunCommand(Commands.BootstrapMigrate(site.root.fsPath));
+    }
+
+    public async ClonePortal(): Promise<void> {
+        const title = 'Clone Portal';
+
+        const site = await pickPortalSite({ title: `${title}: source site`, allowBrowse: true });
+        if (!site) {
+            return;
+        }
+
+        const outputDirectory = await pickFolder(`${title}: folder to save the clone into`);
+        if (!outputDirectory) {
+            return;
+        }
+
+        const name = await inputText({
+            title,
+            prompt: 'Name for the cloned site (optional)',
+            placeHolder: `Copy of ${site.name}`,
+            optional: true,
+        });
+        if (name === undefined) {
+            return;
+        }
+
+        const overwrite = await pickYesNo(title, 'Overwrite the existing folder at the output path?');
+        if (overwrite === undefined) {
+            return;
+        }
+
+        Terminal.RunCommand(
+            Commands.Clone({ path: site.root.fsPath, outputDirectory, name: name || undefined, overwrite })
+        );
+    }
+
+    private requireWebsiteId(site: PortalSite): boolean {
+        if (!site.websiteId) {
+            vscode.window.showErrorMessage(
+                `Power Pages Helper: No website ID found in ${vscode.Uri.joinPath(site.root, 'website.yml').fsPath}`
+            );
+            return false;
+        }
+        return true;
+    }
 }

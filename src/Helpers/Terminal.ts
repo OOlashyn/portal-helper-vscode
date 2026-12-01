@@ -1,25 +1,27 @@
 import * as vscode from 'vscode';
 
+const TERMINAL_NAME = 'Power Pages Helper';
+
 export class Terminal {
-    private static _terminal: vscode.Terminal;
+    private static terminal: vscode.Terminal | undefined;
 
-    private static isCreated: boolean = false;
-
-    private static createTerminal() {
-        if (!this.isCreated) {
-            this._terminal = vscode.window.createTerminal('Portal Helper');
-            this.isCreated = true;
-        }
-        else {
-            vscode.commands.executeCommand('workbench.action.terminal.clear');
-        }
-        
-        this._terminal.show(false);
+    /** Forget the terminal when the user closes it, so the next command opens a new one. */
+    public static register(context: vscode.ExtensionContext): void {
+        context.subscriptions.push(
+            vscode.window.onDidCloseTerminal((closed) => {
+                if (closed === Terminal.terminal) {
+                    Terminal.terminal = undefined;
+                }
+            })
+        );
     }
 
-    public static RunCommand(command: string) {
-        this.createTerminal();
-        
-        this._terminal.sendText(command, true);
+    public static RunCommand(command: string): void {
+        if (!Terminal.terminal || Terminal.terminal.exitStatus !== undefined) {
+            Terminal.terminal = vscode.window.createTerminal({ name: TERMINAL_NAME });
+        }
+
+        Terminal.terminal.show(false);
+        Terminal.terminal.sendText(command, true);
     }
 }
