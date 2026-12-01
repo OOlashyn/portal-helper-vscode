@@ -37,6 +37,11 @@ export class Settings {
         return config().get<string>('environment')?.trim() || undefined;
     }
 
+    public static confirmUploadEnvironment(): 'whenChanged' | 'always' | 'never' {
+        const value = config().get<string>('confirmUploadEnvironment');
+        return value === 'always' || value === 'never' ? value : 'whenChanged';
+    }
+
     public static detectModelVersion(): boolean {
         return config().get<boolean>('detectModelVersion') ?? true;
     }

@@ -10,20 +10,23 @@ import {
     pickYesNo,
 } from '../Helpers/Pickers';
 import { DataModelService, modelLabel } from '../Helpers/DataModel';
+import { PacRunner } from '../Helpers/PacRunner';
 import { Settings, SiteState } from '../Helpers/Settings';
-import { Terminal } from '../Helpers/Terminal';
-import { listDeploymentProfiles, PortalSite } from '../Helpers/Workspace';
+import { UploadGuard } from '../Helpers/UploadGuard';
+import { exists, listDeploymentProfiles, PortalSite } from '../Helpers/Workspace';
 
 const NO_PROFILE = 'No deployment profile';
 
 export class PortalActions {
     constructor(
         private readonly state: SiteState,
-        private readonly dataModel: DataModelService
+        private readonly dataModel: DataModelService,
+        private readonly runner: PacRunner,
+        private readonly uploadGuard: UploadGuard
     ) { }
 
-    public ListPortals(): void {
-        Terminal.RunCommand(Commands.PagesList(Settings.environment()));
+    public async ListPortals(): Promise<void> {
+        await this.runner.run(Commands.PagesList(Settings.environment()), { title: 'List Portals', notifySuccess: false });
     }
 
     public async DownloadPortal(): Promise<void> {
@@ -76,17 +79,33 @@ export class PortalActions {
 
         await this.dataModel.remember(website.id, modelVersion);
 
-        Terminal.RunCommand(
+        const command = (version: ModelVersion) =>
             Commands.Download({
                 path: targetPath,
                 websiteId: website.id,
                 overwrite,
                 includeEntities,
                 excludeEntities,
-                modelVersion,
+                modelVersion: version,
                 environment,
-            })
-        );
+            });
+
+        // A download that fails on the data model leaves a .paportal folder behind,
+        // and pac then refuses the retry unless --overwrite is passed.
+        const trackingFolder = vscode.Uri.joinPath(vscode.Uri.file(targetPath), '.paportal');
+        const trackingFolderExisted = await exists(trackingFolder);
+
+        await this.runner.run(command(modelVersion), {
+            title: `Download "${website.name ?? website.id}"`,
+            websiteId: website.id,
+            siteName: website.name,
+            withModelVersion: command,
+            beforeRetry: async () => {
+                if (!overwrite && !trackingFolderExisted && (await exists(trackingFolder))) {
+                    await vscode.workspace.fs.delete(trackingFolder, { recursive: true, useTrash: false });
+                }
+            },
+        });
     }
 
     public async DownloadLatestPortal(): Promise<void> {
@@ -98,17 +117,24 @@ export class PortalActions {
         // pac creates the site folder inside --path, so download into the parent folder.
         const parentPath = vscode.Uri.joinPath(site.root, '..').fsPath;
 
-        Terminal.RunCommand(
+        const command = (version: ModelVersion) =>
             Commands.Download({
                 path: parentPath,
                 websiteId: site.websiteId!,
                 overwrite: true,
                 includeEntities: Settings.latestIncludeEntities(),
                 excludeEntities: Settings.latestExcludeEntities(),
-                modelVersion: (await this.dataModel.resolve(site.websiteId, site.name)).version,
+                modelVersion: version,
                 environment: Settings.environment(),
-            })
-        );
+            });
+        const { version } = await this.dataModel.resolve(site.websiteId, site.name);
+
+        await this.runner.run(command(version), {
+            title: `Download latest "${site.name}"`,
+            websiteId: site.websiteId,
+            siteName: site.name,
+            withModelVersion: command,
+        });
     }
 
     public async UploadPortal(currentPortal = false): Promise<void> {
@@ -164,15 +190,25 @@ export class PortalActions {
             }
         }
 
-        Terminal.RunCommand(
+        if (!(await this.uploadGuard.confirm(site))) {
+            return;
+        }
+
+        const command = (version: ModelVersion) =>
             Commands.Upload({
                 path: site.root.fsPath,
                 deploymentProfile,
-                modelVersion,
+                modelVersion: version,
                 forceUploadAll,
                 environment: Settings.environment(),
-            })
-        );
+            });
+
+        await this.runner.run(command(modelVersion), {
+            title: `Upload "${site.name}"`,
+            websiteId: site.websiteId,
+            siteName: site.name,
+            withModelVersion: command,
+        });
     }
 
     public async SetModelVersion(): Promise<void> {
@@ -206,7 +242,9 @@ export class PortalActions {
             return;
         }
 
-        Terminal.RunCommand(Commands.BootstrapMigrate(site.root.fsPath));
+        await this.runner.run(Commands.BootstrapMigrate(site.root.fsPath), {
+            title: `Bootstrap 5 migration of "${site.name}"`,
+        });
     }
 
     public async ClonePortal(): Promise<void> {
@@ -237,8 +275,9 @@ export class PortalActions {
             return;
         }
 
-        Terminal.RunCommand(
-            Commands.Clone({ path: site.root.fsPath, outputDirectory, name: name || undefined, overwrite })
+        await this.runner.run(
+            Commands.Clone({ path: site.root.fsPath, outputDirectory, name: name || undefined, overwrite }),
+            { title: `Clone "${site.name}"` }
         );
     }
 

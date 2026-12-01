@@ -3,13 +3,16 @@ import * as vscode from 'vscode';
 import { Commands, MigrationMode } from '../Helpers/Commands';
 import { inputText, pickFolder, pickWebsite, pickYesNo } from '../Helpers/Pickers';
 import { DataModelService } from '../Helpers/DataModel';
+import { PacRunner } from '../Helpers/PacRunner';
 import { Settings } from '../Helpers/Settings';
-import { Terminal } from '../Helpers/Terminal';
 
 type MigrationAction = 'migrate' | 'status' | 'reset' | 'revert';
 
 export class CodeSiteActions {
-    constructor(private readonly dataModel: DataModelService) { }
+    constructor(
+        private readonly dataModel: DataModelService,
+        private readonly runner: PacRunner
+    ) { }
 
     public async DownloadCodeSite(): Promise<void> {
         const title = 'Download Code Site';
@@ -30,8 +33,9 @@ export class CodeSiteActions {
             return;
         }
 
-        Terminal.RunCommand(
-            Commands.DownloadCodeSite({ path: targetPath, websiteId: website.id, overwrite, environment })
+        await this.runner.run(
+            Commands.DownloadCodeSite({ path: targetPath, websiteId: website.id, overwrite, environment }),
+            { title: `Download code site "${website.name ?? website.id}"` }
         );
     }
 
@@ -62,12 +66,13 @@ export class CodeSiteActions {
             return;
         }
 
-        Terminal.RunCommand(
+        await this.runner.run(
             Commands.UploadCodeSite({
                 rootPath,
                 compiledPath: compiled ? path.resolve(rootPath, compiled) : undefined,
                 siteName: siteName || undefined,
-            })
+            }),
+            { title: `Upload code site from ${path.basename(rootPath)}` }
         );
     }
 
@@ -97,7 +102,10 @@ export class CodeSiteActions {
             if (action.value === 'revert') {
                 await this.dataModel.expect(website.id, '1');
             }
-            Terminal.RunCommand(Commands.MigrateDataModel({ action: action.value, websiteId: website.id, environment }));
+            await this.runner.run(Commands.MigrateDataModel({ action: action.value, websiteId: website.id, environment }), {
+                title: `${action.label} for "${website.name ?? website.id}"`,
+                notifySuccess: action.value !== 'status',
+            });
             return;
         }
 
@@ -126,14 +134,15 @@ export class CodeSiteActions {
             await this.dataModel.expect(website.id, '2');
         }
 
-        Terminal.RunCommand(
+        await this.runner.run(
             Commands.MigrateDataModel({
                 action: 'migrate',
                 websiteId: website.id,
                 mode: mode.value,
                 updateDataModelVersion,
                 environment,
-            })
+            }),
+            { title: `Data model migration of "${website.name ?? website.id}"` }
         );
     }
 }

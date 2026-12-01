@@ -1,16 +1,19 @@
 import * as vscode from 'vscode';
 import { Commands } from '../Helpers/Commands';
 import { inputText, pickAuthProfile } from '../Helpers/Pickers';
-import { Terminal } from '../Helpers/Terminal';
+import { invalidateWebsiteCache } from '../Helpers/Pac';
+import { PacRunner } from '../Helpers/PacRunner';
 import { validateAuthProfileName } from '../Helpers/Validation';
 
 export class AuthActions {
-    public ListProfiles(): void {
-        Terminal.RunCommand(Commands.AuthList());
+    constructor(private readonly runner: PacRunner) { }
+
+    public async ListProfiles(): Promise<void> {
+        await this.runner.run(Commands.AuthList(), { title: 'List auth profiles', notifySuccess: false });
     }
 
-    public WhoAmI(): void {
-        Terminal.RunCommand(Commands.AuthWho());
+    public async WhoAmI(): Promise<void> {
+        await this.runner.run(Commands.AuthWho(), { title: 'Show active auth profile', notifySuccess: false });
     }
 
     public async CreateProfile(): Promise<void> {
@@ -36,8 +39,10 @@ export class AuthActions {
             return;
         }
 
-        Terminal.RunCommand(
-            Commands.AuthCreate({ environment: environment || undefined, name: name || undefined })
+        invalidateWebsiteCache();
+        await this.runner.run(
+            Commands.AuthCreate({ environment: environment || undefined, name: name || undefined }),
+            { title: 'Create auth profile' }
         );
     }
 
@@ -47,7 +52,8 @@ export class AuthActions {
             return;
         }
 
-        Terminal.RunCommand(Commands.AuthSelect(profile.index));
+        invalidateWebsiteCache();
+        await this.runner.run(Commands.AuthSelect(profile.index), { title: `Switch to auth profile [${profile.index}]` });
     }
 
     public async DeleteProfile(): Promise<void> {
@@ -66,6 +72,7 @@ export class AuthActions {
             return;
         }
 
-        Terminal.RunCommand(Commands.AuthDelete(profile.index));
+        invalidateWebsiteCache();
+        await this.runner.run(Commands.AuthDelete(profile.index), { title: `Delete auth profile [${profile.index}]` });
     }
 }

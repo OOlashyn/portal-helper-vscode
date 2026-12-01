@@ -2,6 +2,7 @@ import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { AuthWhoInfo, parseAuthWho } from './PacOutput';
 import { parseWebsites, WebsiteInfo } from './PacParser';
 import { Settings } from './Settings';
 
@@ -72,12 +73,36 @@ export async function runPacWithProgress(title: string, args: string[]): Promise
     );
 }
 
-/** Websites from `pac pages list --verbose`, which includes each site's data model. */
+const WEBSITE_CACHE_MS = 60_000;
+const websiteCache = new Map<string, { at: number; sites: WebsiteInfo[] }>();
+
+/** Clears cached website lists, e.g. after the active auth profile changes. */
+export function invalidateWebsiteCache(): void {
+    websiteCache.clear();
+}
+
+/**
+ * Websites from `pac pages list --verbose`, which includes each site's data
+ * model. Cached for a minute so one command doesn't list the sites twice.
+ */
 export async function listWebsites(environment?: string, progressTitle?: string): Promise<WebsiteInfo[]> {
+    const key = environment ?? '';
+    const cached = websiteCache.get(key);
+    if (cached && Date.now() - cached.at < WEBSITE_CACHE_MS) {
+        return cached.sites;
+    }
+
     const args = ['pages', 'list', '--verbose'];
     if (environment) {
         args.push('--environment', environment);
     }
     const output = progressTitle ? await runPacWithProgress(progressTitle, args) : await runPac(args);
-    return parseWebsites(output);
+    const sites = parseWebsites(output);
+    websiteCache.set(key, { at: Date.now(), sites });
+    return sites;
+}
+
+/** Active auth profile's environment, from `pac auth who`. */
+export async function whoAmI(): Promise<AuthWhoInfo> {
+    return parseAuthWho(await runPac(['auth', 'who']));
 }

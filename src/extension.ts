@@ -5,8 +5,10 @@ import { FileActions } from './Actions/FileActions';
 import { PortalActions } from './Actions/PortalActions';
 import { initPac } from './Helpers/Pac';
 import { DataModelService } from './Helpers/DataModel';
+import { PacRunner } from './Helpers/PacRunner';
 import { SiteState } from './Helpers/Settings';
 import { Terminal } from './Helpers/Terminal';
+import { UploadGuard } from './Helpers/UploadGuard';
 
 export function activate(context: vscode.ExtensionContext): void {
     Terminal.register(context);
@@ -14,10 +16,12 @@ export function activate(context: vscode.ExtensionContext): void {
 
     const state = new SiteState(context.globalState);
     const dataModel = new DataModelService(state);
-    const portal = new PortalActions(state, dataModel);
-    const codeSite = new CodeSiteActions(dataModel);
+    const runner = new PacRunner(dataModel);
+    const uploadGuard = new UploadGuard(context.globalState);
+    const portal = new PortalActions(state, dataModel, runner, uploadGuard);
+    const codeSite = new CodeSiteActions(dataModel, runner);
     const files = new FileActions();
-    const auth = new AuthActions();
+    const auth = new AuthActions(runner);
 
     const commands: Record<string, (...args: never[]) => unknown> = {
         'portal-helper-vscode.list': () => portal.ListPortals(),

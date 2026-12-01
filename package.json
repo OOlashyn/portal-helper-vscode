@@ -5,7 +5,7 @@
 	"publisher": "oleksandr-olashyn",
 	"version": "2.0.0",
 	"engines": {
-		"vscode": "^1.90.0"
+		"vscode": "^1.93.0"
 	},
 	"keywords": [
 		"Power Apps Portals",
@@ -191,6 +191,21 @@
 						],
 						"markdownDescription": "Default data model version (`--modelVersion`) for sites that have no saved version. The version you pick when downloading a site, or set with **Set Data Model Version**, is remembered per website ID and takes precedence. Set this in **User** settings: `pac pages download` replaces the site folder, including any `.vscode` folder inside it."
 					},
+					"portalHelper.confirmUploadEnvironment": {
+						"type": "string",
+						"default": "whenChanged",
+						"enum": [
+							"whenChanged",
+							"always",
+							"never"
+						],
+						"enumDescriptions": [
+							"Ask when a site is uploaded to a different environment than last time (or for the first time)",
+							"Ask before every upload",
+							"Never ask"
+						],
+						"markdownDescription": "Confirm the target environment (from `pac auth who` or `#portalHelper.environment#`) before uploading a site. The confirmation also says whether the site already exists in that environment."
+					},
 					"portalHelper.detectModelVersion": {
 						"type": "boolean",
 						"default": true,
@@ -252,7 +267,7 @@
 		"@types/js-yaml": "^4.0.9",
 		"@types/mocha": "^10.0.10",
 		"@types/node": "^22.20.7",
-		"@types/vscode": "~1.90.0",
+		"@types/vscode": "~1.93.0",
 		"@vscode/vsce": "^4.1.1",
 		"esbuild": "^0.28.2",
 		"eslint": "^10.0.0",

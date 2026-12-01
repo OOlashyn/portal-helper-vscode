@@ -8,7 +8,7 @@ All notable changes to the Power Pages Helper extension will be documented in th
 
 - The default data model is now Enhanced (`--modelVersion 2`). Active Standard Data Model sites are detected and switched automatically. For inactive sites, run **Set Data Model Version** once per site, or set `portalHelper.modelVersion` to `1`.
 - `portalHelper.downloadLatest.modelVersion` is deprecated in favour of `portalHelper.modelVersion` (the old value is still read when the new one isn't set).
-- Requires VS Code 1.90 or later.
+- Requires VS Code 1.93 or later (terminal shell integration API).
 - Releases are published from `v*` tags instead of every push to `master`.
 
 ### Fixed
@@ -24,6 +24,8 @@ All notable changes to the Power Pages Helper extension will be documented in th
 
 ### Added
 
+- Upload environment check: before uploading, the target environment from `pac auth who` is confirmed when it differs from the last upload of the site (or on the first upload). The prompt says whether the site exists there and offers Switch Auth Profile. Configure with `portalHelper.confirmUploadEnvironment` (`whenChanged`, `always`, `never`).
+- Command results: with shell integration, the extension waits for each `pac` command and shows a success notification with its duration, or the error. A wrong data model error saves the right version for the site and offers to retry with it. A missing auth profile offers Create or Switch Auth Profile.
 - Website picker from `pac pages list`, and auth profile picker from `pac auth list`, with manual entry as a fallback.
 - Data model detection: each site's data model is read from `pac pages list --verbose` once per session, saved per website ID, and used by Download Latest, Upload Portal, Upload Current Portal and Set Data Model Version. A notification tells you when it changes. Can be turned off with `portalHelper.detectModelVersion`.
 - Data model version remembered per website ID, so it survives re-downloading the site.

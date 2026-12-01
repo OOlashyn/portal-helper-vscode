@@ -6,6 +6,12 @@ Set of commands to simplify work with [Power Platform CLI](https://learn.microso
 
 Open the Command Palette (`Ctrl+Shift+P`) and type **Portal Helper**. Commands pick folders, websites and auth profiles from lists, and run the matching `pac` command in the **Power Pages Helper** terminal so you can follow its output.
 
+When the terminal's shell supports VS Code shell integration (PowerShell, bash, zsh, fish; not cmd.exe), the extension also waits for each command and reports the result:
+
+- a notification when the command finishes, with how long it took, or the error `pac` printed;
+- when `pac` says the site uses the other data model, the version is saved for the site and you can **Retry** with the right `--modelVersion`;
+- when there's no auth profile, a shortcut to create or switch one.
+
 - **Folders**: pick a workspace folder, browse, or type an absolute path.
 - **Websites**: chosen from `pac pages list` for the active auth profile, or typed as an ID.
 - **Downloaded sites**: found automatically when the workspace folder contains `website.yml`, or when one of its immediate subfolders does. Opening the parent folder that `pac` downloads into is recommended, because `pac pages download` replaces the site folder (including any `.vscode` folder inside it).
@@ -65,11 +71,16 @@ Every download and upload passes `--modelVersion`, and the extension works out t
 
 The downloaded files look the same for both data models, so detection needs the site to be active in the environment of the current auth profile (or `portalHelper.environment`). For inactive sites, or when `pac` can't be reached, the saved or default version is used. Pickers mark the preselected version as *detected*, *saved* or *default*. Turn detection off with `portalHelper.detectModelVersion`.
 
+## Upload environment check
+
+Before an upload, the extension reads the target environment from `pac auth who` (or `portalHelper.environment`). When a site is about to be uploaded to a different environment than last time, or for the first time, it asks for confirmation. The prompt shows the environment, its type, the last environment this site was uploaded to, and whether the site already exists there (uploading creates it otherwise). **Switch Auth Profile** is one click away. Set `portalHelper.confirmUploadEnvironment` to `always` to confirm every upload, or `never` to turn the check off.
+
 ## Settings
 
 | Setting | Description |
 | ------- | ----------- |
 | `portalHelper.modelVersion` | Default data model version for sites without a saved version (`2` Enhanced, `1` Standard) |
+| `portalHelper.confirmUploadEnvironment` | Confirm the target environment before uploading: `whenChanged` (default), `always` or `never` |
 | `portalHelper.detectModelVersion` | Detect each site's data model with `pac pages list --verbose` (default on) |
 | `portalHelper.environment` | Optional `--environment` (ID or URL) for `pac pages` commands. Empty uses the active auth profile |
 | `portalHelper.pacPath` | Command or full path used to read `pac pages list` / `pac auth list` for the pickers |
