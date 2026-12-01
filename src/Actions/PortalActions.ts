@@ -190,10 +190,6 @@ export class PortalActions {
             }
         }
 
-        if (!(await this.uploadGuard.confirm(site))) {
-            return;
-        }
-
         const command = (version: ModelVersion) =>
             Commands.Upload({
                 path: site.root.fsPath,
@@ -202,8 +198,14 @@ export class PortalActions {
                 forceUploadAll,
                 environment: Settings.environment(),
             });
+        // Build first so an unusable path is reported before the environment prompt.
+        const commandLine = command(modelVersion);
 
-        await this.runner.run(command(modelVersion), {
+        if (!(await this.uploadGuard.confirm(site))) {
+            return;
+        }
+
+        await this.runner.run(commandLine, {
             title: `Upload "${site.name}"`,
             websiteId: site.websiteId,
             siteName: site.name,

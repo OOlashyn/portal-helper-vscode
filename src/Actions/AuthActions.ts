@@ -1,7 +1,6 @@
 import * as vscode from 'vscode';
 import { Commands } from '../Helpers/Commands';
 import { inputText, pickAuthProfile } from '../Helpers/Pickers';
-import { invalidateWebsiteCache } from '../Helpers/Pac';
 import { PacRunner } from '../Helpers/PacRunner';
 import { validateAuthProfileName } from '../Helpers/Validation';
 
@@ -39,7 +38,6 @@ export class AuthActions {
             return;
         }
 
-        invalidateWebsiteCache();
         await this.runner.run(
             Commands.AuthCreate({ environment: environment || undefined, name: name || undefined }),
             { title: 'Create auth profile' }
@@ -52,7 +50,6 @@ export class AuthActions {
             return;
         }
 
-        invalidateWebsiteCache();
         await this.runner.run(Commands.AuthSelect(profile.index), { title: `Switch to auth profile [${profile.index}]` });
     }
 
@@ -72,7 +69,6 @@ export class AuthActions {
             return;
         }
 
-        invalidateWebsiteCache();
         await this.runner.run(Commands.AuthDelete(profile.index), { title: `Delete auth profile [${profile.index}]` });
     }
 }

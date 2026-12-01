@@ -24,7 +24,7 @@ All notable changes to the Power Pages Helper extension will be documented in th
 
 ### Added
 
-- Upload environment check: before uploading, the target environment from `pac auth who` is confirmed when it differs from the last upload of the site (or on the first upload). The prompt says whether the site exists there and offers Switch Auth Profile. Configure with `portalHelper.confirmUploadEnvironment` (`whenChanged`, `always`, `never`).
+- Upload environment check: before uploading, the target environment from `pac auth who` is confirmed when it differs from the last upload of the site (or on the first upload). The prompt says whether the site exists there and offers Switch Auth Profile. Configure with `portalHelper.confirmUploadEnvironment` (`whenChanged`, `always`, `never`). If the environment can't be determined, the upload asks before going ahead instead of skipping the check.
 - Command results: with shell integration, the extension waits for each `pac` command and shows a success notification with its duration, or the error. A wrong data model error saves the right version for the site and offers to retry with it. A missing auth profile offers Create or Switch Auth Profile.
 - Website picker from `pac pages list`, and auth profile picker from `pac auth list`, with manual entry as a fallback.
 - Data model detection: each site's data model is read from `pac pages list --verbose` once per session, saved per website ID, and used by Download Latest, Upload Portal, Upload Current Portal and Set Data Model Version. A notification tells you when it changes. Can be turned off with `portalHelper.detectModelVersion`.
@@ -36,7 +36,8 @@ All notable changes to the Power Pages Helper extension will be documented in th
 - `portalHelper.environment` setting for `--environment` and `portalHelper.pacPath` setting.
 - Create Auth Profile accepts an optional profile name. Delete Auth Profile asks for confirmation.
 - Create Custom JS/CSS and Create Deployment Profile open the new file and never overwrite an existing one.
-- Input validation for website IDs and characters that would break terminal quoting.
+- Input validation for website IDs, and every value placed in a terminal command (typed, browsed, workspace folder or setting) is checked for characters that would break quoting or be expanded by the shell (`"`, `` ` ``, `$`).
+- `pac` installed as a `.cmd`/`.bat` shim is supported for the pickers and checks (run through cmd.exe).
 
 ### Changed
 

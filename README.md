@@ -73,7 +73,7 @@ The downloaded files look the same for both data models, so detection needs the 
 
 ## Upload environment check
 
-Before an upload, the extension reads the target environment from `pac auth who` (or `portalHelper.environment`). When a site is about to be uploaded to a different environment than last time, or for the first time, it asks for confirmation. The prompt shows the environment, its type, the last environment this site was uploaded to, and whether the site already exists there (uploading creates it otherwise). **Switch Auth Profile** is one click away. Set `portalHelper.confirmUploadEnvironment` to `always` to confirm every upload, or `never` to turn the check off.
+Before an upload, the extension reads the target environment from `pac auth who` (or `portalHelper.environment`). When a site is about to be uploaded to a different environment than last time, or for the first time, it asks for confirmation. The prompt shows the environment, its type, the last environment this site was uploaded to, and whether the site already exists there (uploading creates it otherwise). **Switch Auth Profile** is one click away. If the environment can't be determined (for example `pac auth who` fails), you're asked whether to upload anyway. Set `portalHelper.confirmUploadEnvironment` to `always` to confirm every upload, or `never` to turn the check off.
 
 ## Settings
 

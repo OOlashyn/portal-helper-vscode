@@ -5,6 +5,8 @@
  * https://learn.microsoft.com/power-platform/developer/cli/reference/pages
  */
 
+import { validateTerminalArg } from './Validation';
+
 export type ModelVersion = '1' | '2';
 
 export type MigrationMode = 'all' | 'configurationData' | 'configurationDataReferences';
@@ -75,10 +77,19 @@ class CommandLine {
         this.parts = [base];
     }
 
-    /** Adds a quoted `--name "value"` pair when the value is non-empty. */
+    /**
+     * Adds a quoted `--name "value"` pair when the value is non-empty. Every
+     * value goes through here, so this is where characters that would break
+     * the quoting or be expanded by the shell (PowerShell `$`, backtick) are
+     * refused, whatever the value's source (typed, browsed, workspace, setting).
+     */
     option(name: string, value: string | undefined): this {
         const trimmed = value?.trim();
         if (trimmed) {
+            const problem = validateTerminalArg(trimmed);
+            if (problem) {
+                throw new Error(`Can't use "${trimmed}" for --${name}: ${problem}.`);
+            }
             this.parts.push(`--${name} "${trimmed}"`);
         }
         return this;

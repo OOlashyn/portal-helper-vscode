@@ -34,17 +34,26 @@ function pacCandidates(): string[] {
     return candidates;
 }
 
-function execPac(file: string, args: string[]): Promise<string> {
-    // No shell: pac is a native executable (pac.exe resolves from PATH on Windows),
-    // and arguments such as the configured environment are passed through unsplit.
+interface ExecError extends Error {
+    code?: string | number;
+}
+
+function execRaw(file: string, args: string[], verbatim = false): Promise<string> {
     return new Promise((resolve, reject) => {
         execFile(
             file,
             args,
-            { windowsHide: true, timeout: 120_000, maxBuffer: 10 * 1024 * 1024 },
+            {
+                windowsHide: true,
+                windowsVerbatimArguments: verbatim,
+                timeout: 120_000,
+                maxBuffer: 10 * 1024 * 1024,
+            },
             (error, stdout, stderr) => {
                 if (error) {
-                    reject(new Error((stderr || stdout || error.message).trim()));
+                    const failure: ExecError = new Error((stderr || stdout || error.message).trim());
+                    failure.code = (error as ExecError).code;
+                    reject(failure);
                 } else {
                     resolve(stdout);
                 }
@@ -53,7 +62,37 @@ function execPac(file: string, args: string[]): Promise<string> {
     });
 }
 
-/** Runs pac (without a shell) and returns stdout. */
+/**
+ * Runs a pac `.cmd`/`.bat` shim (e.g. from an MSI install) through cmd.exe:
+ * Node can't start those without a shell. Arguments are quoted; values that
+ * cmd.exe would still interpret inside quotes are refused.
+ */
+function execThroughCmd(file: string, args: string[]): Promise<string> {
+    for (const value of [file, ...args]) {
+        if (/["%\r\n]/.test(value)) {
+            return Promise.reject(new Error(`Can't pass ${value} to cmd.exe`));
+        }
+    }
+    const line = [file, ...args].map((value) => `"${value}"`).join(' ');
+    return execRaw(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], true);
+}
+
+async function execPac(file: string, args: string[]): Promise<string> {
+    // No shell first: pac.exe resolves from PATH on Windows, and arguments such
+    // as the configured environment are passed through unsplit.
+    try {
+        return await execRaw(file, args);
+    } catch (error) {
+        const code = (error as ExecError).code;
+        const isShim = /\.(cmd|bat)$/i.test(file);
+        if (process.platform === 'win32' && (code === 'ENOENT' || code === 'EINVAL' || isShim)) {
+            return execThroughCmd(file, args);
+        }
+        throw error;
+    }
+}
+
+/** Runs pac and returns stdout. */
 export async function runPac(args: string[]): Promise<string> {
     let lastError: unknown;
     for (const candidate of pacCandidates()) {
@@ -73,33 +112,18 @@ export async function runPacWithProgress(title: string, args: string[]): Promise
     );
 }
 
-const WEBSITE_CACHE_MS = 60_000;
-const websiteCache = new Map<string, { at: number; sites: WebsiteInfo[] }>();
-
-/** Clears cached website lists, e.g. after the active auth profile changes. */
-export function invalidateWebsiteCache(): void {
-    websiteCache.clear();
-}
-
 /**
  * Websites from `pac pages list --verbose`, which includes each site's data
- * model. Cached for a minute so one command doesn't list the sites twice.
+ * model. Not cached: the active auth profile can change at any time (also
+ * outside the extension), and callers use this to make safety decisions.
  */
 export async function listWebsites(environment?: string, progressTitle?: string): Promise<WebsiteInfo[]> {
-    const key = environment ?? '';
-    const cached = websiteCache.get(key);
-    if (cached && Date.now() - cached.at < WEBSITE_CACHE_MS) {
-        return cached.sites;
-    }
-
     const args = ['pages', 'list', '--verbose'];
     if (environment) {
         args.push('--environment', environment);
     }
     const output = progressTitle ? await runPacWithProgress(progressTitle, args) : await runPac(args);
-    const sites = parseWebsites(output);
-    websiteCache.set(key, { at: Date.now(), sites });
-    return sites;
+    return parseWebsites(output);
 }
 
 /** Active auth profile's environment, from `pac auth who`. */

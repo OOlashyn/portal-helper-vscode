@@ -27,7 +27,8 @@ export class UploadGuard {
         return `uploadEnvironment:${(site.websiteId ?? site.root.fsPath).toLowerCase()}`;
     }
 
-    private async targetEnvironment(): Promise<TargetEnvironment | undefined> {
+    /** The upload target, or a reason it couldn't be determined. */
+    private async targetEnvironment(): Promise<TargetEnvironment | { error: string }> {
         const configured = Settings.environment();
         if (configured) {
             return { key: configured.toLowerCase(), name: configured, detail: 'From the portalHelper.environment setting' };
@@ -37,7 +38,7 @@ export class UploadGuard {
             const who = await whoAmI();
             const key = who.environmentId ?? who.environmentUrl?.toLowerCase();
             if (!key) {
-                return undefined;
+                return { error: 'pac auth who did not report an environment.' };
             }
             const type = who.environmentType ? `${who.environmentType} environment` : undefined;
             return {
@@ -47,8 +48,8 @@ export class UploadGuard {
                     .filter(Boolean)
                     .join(' · '),
             };
-        } catch {
-            return undefined;
+        } catch (error) {
+            return { error: (error as Error).message || 'pac auth who failed.' };
         }
     }
 
@@ -63,9 +64,21 @@ export class UploadGuard {
             { location: vscode.ProgressLocation.Window, title: 'Power Pages Helper: Checking target environment' },
             () => this.targetEnvironment()
         );
-        if (!target) {
-            // Can't tell where the upload goes; let pac report any problem.
-            return true;
+        if ('error' in target) {
+            // Don't skip the check silently: say why the environment is unknown.
+            const choice = await vscode.window.showWarningMessage(
+                `Upload "${site.name}" without checking the target environment?`,
+                {
+                    modal: true,
+                    detail: `The target environment couldn't be determined: ${target.error}`,
+                },
+                'Upload Anyway',
+                'Switch Auth Profile'
+            );
+            if (choice === 'Switch Auth Profile') {
+                void vscode.commands.executeCommand('portal-helper-vscode.switchProfile');
+            }
+            return choice === 'Upload Anyway';
         }
 
         const memoKey = UploadGuard.key(site);

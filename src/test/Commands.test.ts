@@ -133,6 +133,19 @@ describe('Commands', () => {
         });
     });
 
+    describe('unsafe values', () => {
+        it('refuses values the shell would expand or that break the quoting, whatever the option', () => {
+            assert.throws(() => Commands.Download({ path: 'D:\\$work\\sites', websiteId: 'abc' }), /--path/);
+            assert.throws(() => Commands.Upload({ path: 'C:\\a`b' }), /--path/);
+            assert.throws(() => Commands.PagesList('env"x'), /--environment/);
+            assert.throws(() => Commands.Clone({ path: '/s', outputDirectory: '/o', name: 'a\nb' }), /--name/);
+        });
+
+        it('accepts spaces, brackets and other ordinary path characters', () => {
+            assert.doesNotThrow(() => Commands.Upload({ path: "C:\\My Sites (old)\\site-1's copy" }));
+        });
+    });
+
     describe('normalizePath', () => {
         it('strips trailing separators but keeps roots', () => {
             assert.strictEqual(normalizePath('C:\\Sites\\'), 'C:\\Sites');
