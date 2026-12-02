@@ -39,15 +39,20 @@ export class DataModelService {
 
     /** Asks the server for the site's data model. Undefined when unknown (inactive site, other environment, pac unavailable). */
     public async detect(websiteId: string, siteName?: string): Promise<ModelVersion | undefined> {
+        return (await this.query(websiteId, siteName)).version;
+    }
+
+    /** `listed` is false when pac couldn't list the sites (worth retrying later). */
+    private async query(websiteId: string, siteName?: string): Promise<{ listed: boolean; version?: ModelVersion }> {
         const id = websiteId.toLowerCase();
         try {
             const sites = await listWebsites(
                 Settings.environment(),
                 `Power Pages Helper: Checking the data model of ${siteName ?? id}...`
             );
-            return sites.find((site) => site.id === id)?.modelVersion;
+            return { listed: true, version: sites.find((site) => site.id === id)?.modelVersion };
         } catch {
-            return undefined;
+            return { listed: false };
         }
     }
 
@@ -60,8 +65,12 @@ export class DataModelService {
         const saved = this.state.getModelVersion(id);
 
         if (Settings.detectModelVersion() && !this.verified.has(id)) {
-            this.verified.add(id);
-            const detected = await this.detect(id, siteName);
+            const { listed, version: detected } = await this.query(id, siteName);
+            // A failed listing (expired token, network) is retried on the next command;
+            // a successful one is trusted for the rest of the session.
+            if (listed) {
+                this.verified.add(id);
+            }
 
             if (detected) {
                 const previous = saved ?? Settings.defaultModelVersion();

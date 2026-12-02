@@ -39,13 +39,12 @@ export function errorMessage(output: string): string {
 }
 
 export function analyzePacOutput(output: string, exitCode: number | undefined): PacOutcome {
-    const hasErrorLine = /^\s*error\b/im.test(output);
-
-    if (exitCode === 0 && !hasErrorLine) {
+    // pac exits with 1 on errors, so a 0 exit code is trusted even if a line
+    // happens to start with "Error". The text check is only for unknown exit codes.
+    if (exitCode === 0) {
         return { kind: 'success' };
     }
-    if (exitCode === undefined && !hasErrorLine) {
-        // The shell didn't report an exit code and nothing looks like an error.
+    if (exitCode === undefined && !/^\s*error\b/im.test(output)) {
         return { kind: 'success' };
     }
 

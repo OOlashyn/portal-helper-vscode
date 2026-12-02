@@ -16,6 +16,12 @@ export class Terminal {
     private static busy = new Set<vscode.Terminal>();
     /** Terminals whose shell never activated shell integration (e.g. cmd.exe): don't wait again. */
     private static withoutIntegration = new WeakSet<vscode.Terminal>();
+    /**
+     * Terminals a command was typed into without shell integration. There's no
+     * way to tell when that command ends, so the next command gets a fresh
+     * terminal instead of being typed into a possibly still running pac.
+     */
+    private static sentWithoutIntegration = new WeakSet<vscode.Terminal>();
 
     /** Forget the terminal when the user closes it, so the next command opens a new one. */
     public static register(context: vscode.ExtensionContext): void {
@@ -32,7 +38,12 @@ export class Terminal {
     /** Reuses the helper terminal, or opens a new one when it's closed or still running a command. */
     private static acquire(): vscode.Terminal {
         const current = Terminal.terminal;
-        if (!current || current.exitStatus !== undefined || Terminal.busy.has(current)) {
+        if (
+            !current ||
+            current.exitStatus !== undefined ||
+            Terminal.busy.has(current) ||
+            Terminal.sentWithoutIntegration.has(current)
+        ) {
             Terminal.terminal = vscode.window.createTerminal({ name: TERMINAL_NAME });
         }
         return Terminal.terminal!;
@@ -80,6 +91,7 @@ export class Terminal {
         const shellIntegration = await Terminal.waitForShellIntegration(terminal);
         if (!shellIntegration) {
             terminal.sendText(command, true);
+            Terminal.sentWithoutIntegration.add(terminal);
             return undefined;
         }
 

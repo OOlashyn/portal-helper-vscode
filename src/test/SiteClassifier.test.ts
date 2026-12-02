@@ -56,8 +56,15 @@ describe('classifySite', () => {
         const site = classifySite('app', { configJson: '{ "compiledPath": "dist", }' });
         assert.strictEqual(site?.kind, 'code');
         assert.strictEqual(site?.hasConfig, true);
-        assert.ok(site?.configError);
+        assert.match(site?.configError ?? '', /^isn't valid JSON: /);
         assert.strictEqual(site?.name, 'app');
+    });
+
+    it('reports an unreadable config as unreadable, not as invalid JSON', () => {
+        const site = classifySite('app', { configReadError: 'EBUSY: resource busy or locked' });
+        assert.strictEqual(site?.kind, 'code');
+        assert.strictEqual(site?.hasConfig, true);
+        assert.strictEqual(site?.configError, "couldn't be read: EBUSY: resource busy or locked");
     });
 
     it('ignores folders without site markers', () => {

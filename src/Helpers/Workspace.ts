@@ -34,11 +34,13 @@ export function baseName(uri: vscode.Uri): string {
     return path.posix.basename(uri.path);
 }
 
-async function readText(uri: vscode.Uri): Promise<string | undefined> {
+type ReadResult = { text: string } | { error: string };
+
+async function readText(uri: vscode.Uri): Promise<ReadResult> {
     try {
-        return new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
-    } catch {
-        return undefined;
+        return { text: new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)) };
+    } catch (error) {
+        return { error: (error as Error).message || 'unknown error' };
     }
 }
 
@@ -58,21 +60,27 @@ export async function readSite(root: vscode.Uri): Promise<PortalSite | undefined
     if (!hasSiteMarker(names)) {
         return undefined;
     }
-    const has = (name: string) => names.some((entry) => entry.toLowerCase() === name);
+    // Markers match without case; read each entry by the name it actually has
+    // (case-sensitive file systems).
+    const entry = (name: string) => names.find((candidate) => candidate.toLowerCase() === name);
 
-    const metadataRoot = vscode.Uri.joinPath(root, CODE_SITE_FOLDER);
+    const websiteEntry = entry(WEBSITE_FILE);
+    const codeFolderEntry = entry(CODE_SITE_FOLDER);
+    const configEntry = entry(CODE_SITE_CONFIG);
+    const metadataRoot = vscode.Uri.joinPath(root, codeFolderEntry ?? CODE_SITE_FOLDER);
+
     let files: FolderFiles;
-    if (has(WEBSITE_FILE)) {
+    if (websiteEntry) {
         // An existing but unreadable website.yml still marks a design studio site.
-        files = { websiteYml: (await readText(vscode.Uri.joinPath(root, WEBSITE_FILE))) ?? '' };
+        const website = await readText(vscode.Uri.joinPath(root, websiteEntry));
+        files = { websiteYml: 'text' in website ? website.text : '' };
     } else {
+        const codeWebsite = codeFolderEntry ? await readText(vscode.Uri.joinPath(metadataRoot, WEBSITE_FILE)) : undefined;
+        const config = configEntry ? await readText(vscode.Uri.joinPath(root, configEntry)) : undefined;
         files = {
-            codeWebsiteYml: has(CODE_SITE_FOLDER)
-                ? await readText(vscode.Uri.joinPath(metadataRoot, WEBSITE_FILE))
-                : undefined,
-            configJson: has(CODE_SITE_CONFIG)
-                ? ((await readText(vscode.Uri.joinPath(root, CODE_SITE_CONFIG))) ?? '')
-                : undefined,
+            codeWebsiteYml: codeWebsite && 'text' in codeWebsite ? codeWebsite.text : undefined,
+            configJson: config && 'text' in config ? config.text : undefined,
+            configReadError: config && 'error' in config ? config.error : undefined,
         };
     }
 

@@ -47,8 +47,12 @@ describe('analyzePacOutput', () => {
         });
     });
 
-    it('treats an error line as failure even with exit code 0', () => {
-        assert.strictEqual(analyzePacOutput('Error: something broke', 0).kind, 'failed');
+    it('trusts exit code 0 even when a line starts with "Error"', () => {
+        assert.strictEqual(analyzePacOutput('Error page template unchanged\nUpload succeeded', 0).kind, 'success');
+    });
+
+    it('uses error lines when the exit code is unknown', () => {
+        assert.strictEqual(analyzePacOutput('Error: something broke', undefined).kind, 'failed');
     });
 });
 

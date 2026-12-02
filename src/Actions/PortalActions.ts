@@ -475,7 +475,7 @@ export class PortalActions {
     private async uploadCodeSiteProject(site: PortalSite): Promise<void> {
         if (site.configError) {
             vscode.window.showErrorMessage(
-                `Power Pages Helper: powerpages.config.json in ${site.root.fsPath} isn't valid JSON: ${site.configError}`
+                `Power Pages Helper: powerpages.config.json in ${site.root.fsPath} ${site.configError}`
             );
             return;
         }

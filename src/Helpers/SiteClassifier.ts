@@ -25,6 +25,8 @@ export interface FolderFiles {
     codeWebsiteYml?: string;
     /** `<folder>/powerpages.config.json`: code-site project. */
     configJson?: string;
+    /** Set when powerpages.config.json exists but couldn't be read. */
+    configReadError?: string;
 }
 
 export interface SiteInfo {
@@ -33,7 +35,7 @@ export interface SiteInfo {
     name: string;
     /** Code sites: whether powerpages.config.json exists, and values read from it. */
     hasConfig?: boolean;
-    /** Set when powerpages.config.json exists but can't be parsed. */
+    /** Why an existing powerpages.config.json can't be used, e.g. "isn't valid JSON: ...". */
     configError?: string;
     compiledPath?: string;
     includeSource?: boolean;
@@ -78,18 +80,21 @@ export function classifySite(folderName: string, files: FolderFiles): SiteInfo |
         };
     }
 
-    if (files.codeWebsiteYml === undefined && files.configJson === undefined) {
+    const hasConfig = files.configJson !== undefined || files.configReadError !== undefined;
+    if (files.codeWebsiteYml === undefined && !hasConfig) {
         return undefined;
     }
 
     let config: Record<string, unknown> | undefined;
     let configError: string | undefined;
-    if (files.configJson !== undefined) {
+    if (files.configReadError !== undefined) {
+        configError = `couldn't be read: ${files.configReadError}`;
+    } else if (files.configJson !== undefined) {
         try {
             const parsed = JSON.parse(files.configJson);
             config = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
         } catch (error) {
-            configError = (error as Error).message;
+            configError = `isn't valid JSON: ${(error as Error).message}`;
         }
     }
 
@@ -100,7 +105,7 @@ export function classifySite(folderName: string, files: FolderFiles): SiteInfo |
         kind: 'code',
         websiteId: firstString(record, WEBSITE_ID_KEYS)?.toLowerCase(),
         name: firstString(record, WEBSITE_NAME_KEYS) ?? (configName || folderName),
-        hasConfig: files.configJson !== undefined,
+        hasConfig,
         configError,
         compiledPath: typeof config?.compiledPath === 'string' ? config.compiledPath : undefined,
         includeSource: config?.includeSource === true,

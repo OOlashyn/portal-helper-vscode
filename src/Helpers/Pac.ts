@@ -86,10 +86,23 @@ async function execPac(file: string, args: string[]): Promise<string> {
         const code = (error as ExecError).code;
         const isShim = /\.(cmd|bat)$/i.test(file);
         if (process.platform === 'win32' && (code === 'ENOENT' || code === 'EINVAL' || isShim)) {
-            return execThroughCmd(file, args);
+            try {
+                return await execThroughCmd(file, args);
+            } catch (cmdError) {
+                // cmd.exe reports a missing command as text; keep it a "not found" error.
+                if (/is not recognized as an internal or external command/i.test((cmdError as Error).message)) {
+                    (cmdError as ExecError).code = 'ENOENT';
+                }
+                throw cmdError;
+            }
         }
         throw error;
     }
+}
+
+function isNotFound(error: unknown): boolean {
+    const code = (error as ExecError)?.code;
+    return code === 'ENOENT' || code === 'EINVAL';
 }
 
 /** Runs pac and returns stdout. */
@@ -100,6 +113,11 @@ export async function runPac(args: string[]): Promise<string> {
             return await execPac(candidate, args);
         } catch (error) {
             lastError = error;
+            // Only try the next candidate when this one doesn't exist; a real pac
+            // error (no auth profile, network) would just repeat with another CLI.
+            if (!isNotFound(error)) {
+                break;
+            }
         }
     }
     throw lastError instanceof Error ? lastError : new Error(String(lastError));
