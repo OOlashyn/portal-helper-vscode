@@ -134,6 +134,8 @@ export interface PickedWebsite {
     id: string;
     name?: string;
     modelVersion?: ModelVersion;
+    /** From `pac pages list --verbose`; undefined when not reported (e.g. ID typed in). */
+    isSpa?: boolean;
 }
 
 async function inputWebsiteId(title: string): Promise<PickedWebsite | undefined> {
@@ -173,7 +175,7 @@ export async function pickWebsite(title: string, environment?: string): Promise<
         label: site.name || site.id,
         description: site.id,
         detail: websiteDetail(site),
-        value: { id: site.id, name: site.name, modelVersion: site.modelVersion },
+        value: { id: site.id, name: site.name, modelVersion: site.modelVersion, isSpa: site.isSpa },
     }));
     items.push({ label: '$(edit) Enter website ID...', value: MANUAL });
 

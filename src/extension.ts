@@ -33,7 +33,7 @@ export function activate(context: vscode.ExtensionContext): void {
         'portal-helper-vscode.bootstrapMigrate': () => portal.BootstrapMigrate(),
         'portal-helper-vscode.clone': () => portal.ClonePortal(),
         'portal-helper-vscode.migrateDataModel': () => codeSite.MigrateDataModel(),
-        'portal-helper-vscode.downloadCodeSite': () => codeSite.DownloadCodeSite(),
+        'portal-helper-vscode.downloadCodeSite': () => portal.DownloadCodeSite(),
         'portal-helper-vscode.uploadCodeSite': () => codeSite.UploadCodeSite(),
         'portal-helper-vscode.CreateDeploymentProfile': () => files.CreateDeploymentProfile(),
         'portal-helper-vscode.createCustomJS': (uri?: vscode.Uri) => files.CreateCustomCode(uri, 'js'),

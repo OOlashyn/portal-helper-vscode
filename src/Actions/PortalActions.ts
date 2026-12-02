@@ -7,6 +7,7 @@ import {
     pickModelVersion,
     pickPortalSite,
     pickWebsite,
+    PickedWebsite,
     pickYesNo,
 } from '../Helpers/Pickers';
 import { DataModelService, modelLabel } from '../Helpers/DataModel';
@@ -16,6 +17,11 @@ import { UploadGuard } from '../Helpers/UploadGuard';
 import { exists, listDeploymentProfiles, PortalSite } from '../Helpers/Workspace';
 
 const NO_PROFILE = 'No deployment profile';
+
+interface DownloadTarget {
+    targetPath: string;
+    website: PickedWebsite;
+}
 
 export class PortalActions {
     constructor(
@@ -29,18 +35,26 @@ export class PortalActions {
         await this.runner.run(Commands.PagesList(Settings.environment()), { title: 'List Portals', notifySuccess: false });
     }
 
-    public async DownloadPortal(): Promise<void> {
+    /**
+     * Download Portal. A website reported as a code site (SPA) is downloaded
+     * with `download-code-site` instead: `pac pages download` would succeed
+     * but write the classic portal layout, with the compiled app as web files.
+     */
+    public async DownloadPortal(preset?: DownloadTarget): Promise<void> {
         const title = 'Download Portal';
         const environment = Settings.environment();
 
-        const targetPath = await pickFolder(`${title}: folder to download the site into`);
-        if (!targetPath) {
+        const target = preset ?? (await this.pickDownloadTarget(title, environment));
+        if (!target) {
             return;
         }
+        const { targetPath, website } = target;
 
-        const website = await pickWebsite(`${title}: website`, environment);
-        if (!website) {
-            return;
+        if (website.isSpa === true) {
+            vscode.window.showInformationMessage(
+                `Power Pages Helper: ${website.name ?? website.id} is a code site (SPA), so it's downloaded with pac pages download-code-site.`
+            );
+            return this.downloadCodeSite(targetPath, website);
         }
 
         let includeEntities = '';
@@ -106,6 +120,50 @@ export class PortalActions {
                 }
             },
         });
+    }
+
+    /**
+     * Download Code Site. A website reported as a regular (non-SPA) site is
+     * downloaded with Download Portal instead: `download-code-site` would
+     * succeed but write the code-site layout for a site that isn't one.
+     */
+    public async DownloadCodeSite(): Promise<void> {
+        const title = 'Download Code Site';
+        const target = await this.pickDownloadTarget(title, Settings.environment());
+        if (!target) {
+            return;
+        }
+
+        if (target.website.isSpa === false) {
+            vscode.window.showInformationMessage(
+                `Power Pages Helper: ${target.website.name ?? target.website.id} isn't a code site, so it's downloaded with pac pages download.`
+            );
+            return this.DownloadPortal(target);
+        }
+
+        return this.downloadCodeSite(target.targetPath, target.website);
+    }
+
+    private async pickDownloadTarget(title: string, environment: string | undefined): Promise<DownloadTarget | undefined> {
+        const targetPath = await pickFolder(`${title}: folder to download the site into`);
+        if (!targetPath) {
+            return undefined;
+        }
+        const website = await pickWebsite(`${title}: website`, environment);
+        return website ? { targetPath, website } : undefined;
+    }
+
+    private async downloadCodeSite(targetPath: string, website: PickedWebsite): Promise<void> {
+        const title = 'Download Code Site';
+        const overwrite = await pickYesNo(title, 'Overwrite existing local files?');
+        if (overwrite === undefined) {
+            return;
+        }
+
+        await this.runner.run(
+            Commands.DownloadCodeSite({ path: targetPath, websiteId: website.id, overwrite, environment: Settings.environment() }),
+            { title: `Download code site "${website.name ?? website.id}"` }
+        );
     }
 
     public async DownloadLatestPortal(): Promise<void> {

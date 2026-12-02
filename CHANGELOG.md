@@ -30,6 +30,7 @@ All notable changes to the Power Pages Helper extension will be documented in th
 - Data model detection: each site's data model is read from `pac pages list --verbose` once per session, saved per website ID, and used by Download Latest, Upload Portal, Upload Current Portal and Set Data Model Version. A notification tells you when it changes. Can be turned off with `portalHelper.detectModelVersion`.
 - Data model version remembered per website ID, so it survives re-downloading the site.
 - The website picker shows each site's data model, whether it's a code site, and whether it's inactive.
+- Download Portal and Download Code Site pick the right `pac` command for the selected site: a code site (SPA) chosen in Download Portal uses `download-code-site`, and a regular site chosen in Download Code Site uses `download`. Both `pac` commands accept either kind of site but then write the wrong folder layout.
 - Site discovery in the workspace folder or its immediate subfolders, with a picker when several sites are found.
 - New commands: Set Data Model Version, Migrate Data Model, Clone Portal, Download Code Site, Upload Code Site, Show Active Auth Profile.
 - Upload Portal: choose to upload changed content or all content (`--forceUploadAll`).

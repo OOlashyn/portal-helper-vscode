@@ -14,31 +14,6 @@ export class CodeSiteActions {
         private readonly runner: PacRunner
     ) { }
 
-    public async DownloadCodeSite(): Promise<void> {
-        const title = 'Download Code Site';
-        const environment = Settings.environment();
-
-        const targetPath = await pickFolder(`${title}: folder to download the site into`);
-        if (!targetPath) {
-            return;
-        }
-
-        const website = await pickWebsite(`${title}: website`, environment);
-        if (!website) {
-            return;
-        }
-
-        const overwrite = await pickYesNo(title, 'Overwrite existing local files?');
-        if (overwrite === undefined) {
-            return;
-        }
-
-        await this.runner.run(
-            Commands.DownloadCodeSite({ path: targetPath, websiteId: website.id, overwrite, environment }),
-            { title: `Download code site "${website.name ?? website.id}"` }
-        );
-    }
-
     public async UploadCodeSite(): Promise<void> {
         const title = 'Upload Code Site';
 

@@ -25,7 +25,7 @@ When the terminal's shell supports VS Code shell integration (PowerShell, bash, 
 | Command | Description |
 | ------- | ----------- |
 | List Portals | `pac pages list` for the current environment |
-| Download Portal | Download a website into a chosen folder (entities, data model, overwrite) |
+| Download Portal | Download a website into a chosen folder (entities, data model, overwrite). Code sites (SPA) are downloaded with `download-code-site` automatically |
 | Download Latest | Re-download the site in the workspace, using its `website.yml` |
 | Upload Portal | Upload a site (deployment profile, data model, changed or all content) |
 | Upload Current Portal | Upload the site in the workspace without prompts |
@@ -33,7 +33,7 @@ When the terminal's shell supports VS Code shell integration (PowerShell, bash, 
 | Migrate Data Model | Migrate to the Enhanced Data Model, check status, reset or revert |
 | Migrate to Bootstrap 5 | `pac pages bootstrap-migrate` for a site |
 | Clone Portal | `pac pages clone` a site into a new folder |
-| Download Code Site | `pac pages download-code-site` |
+| Download Code Site | `pac pages download-code-site`. Regular (non-SPA) sites are downloaded with Download Portal automatically |
 | Upload Code Site | `pac pages upload-code-site` |
 | Create Deployment Profile | Create `deployment-profiles/<name>.deployment.yml` in a site |
 | List Auth Profiles | `pac auth list` |
