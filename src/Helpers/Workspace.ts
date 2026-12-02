@@ -3,14 +3,26 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { manifestHost } from './PacParser';
 
+export type SiteKind = 'portal' | 'code';
+
 export interface PortalSite {
+    /** Folder passed to pac: the site folder, or the code-site project root. */
     root: vscode.Uri;
+    /** Folder holding website.yml and .portalconfig (`<root>/.powerpages-site` for code sites). */
+    metadataRoot: vscode.Uri;
+    kind: SiteKind;
     websiteId?: string;
     name: string;
+    /** Code sites: whether powerpages.config.json exists, and its compiledPath. */
+    hasConfig?: boolean;
+    compiledPath?: string;
 }
 
 const WEBSITE_FILE = 'website.yml';
-const WEBSITE_ID_KEYS = ['adx_websiteid', 'mspp_websiteid', 'powerpagesiteid'];
+const CODE_SITE_FOLDER = '.powerpages-site';
+const CODE_SITE_CONFIG = 'powerpages.config.json';
+// Design studio downloads use adx_*/mspp_* keys; code-site downloads use plain id/name.
+const WEBSITE_ID_KEYS = ['adx_websiteid', 'mspp_websiteid', 'powerpagesiteid', 'id'];
 const WEBSITE_NAME_KEYS = ['adx_name', 'mspp_name', 'name'];
 
 export async function exists(uri: vscode.Uri): Promise<boolean> {
@@ -36,35 +48,68 @@ function firstString(record: Record<string, unknown>, keys: string[]): string | 
     return undefined;
 }
 
-/** Reads website.yml in the folder. Returns undefined when the folder isn't a downloaded site. */
+async function readYaml(file: vscode.Uri): Promise<Record<string, unknown>> {
+    try {
+        const parsed = yaml.load(new TextDecoder().decode(await vscode.workspace.fs.readFile(file)));
+        return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+    } catch {
+        // Unreadable file: still a site folder, just without metadata.
+        return {};
+    }
+}
+
+async function readJson(file: vscode.Uri): Promise<Record<string, unknown> | undefined> {
+    try {
+        const parsed = JSON.parse(new TextDecoder().decode(await vscode.workspace.fs.readFile(file)));
+        return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * Reads a site folder. Recognises a design studio download (website.yml in the
+ * folder) and a code-site project (powerpages.config.json and/or
+ * .powerpages-site/website.yml). Returns undefined for any other folder.
+ */
 export async function readSite(root: vscode.Uri): Promise<PortalSite | undefined> {
-    const file = vscode.Uri.joinPath(root, WEBSITE_FILE);
-    if (!(await exists(file))) {
+    const portalFile = vscode.Uri.joinPath(root, WEBSITE_FILE);
+    if (await exists(portalFile)) {
+        const record = await readYaml(portalFile);
+        return {
+            root,
+            metadataRoot: root,
+            kind: 'portal',
+            websiteId: firstString(record, WEBSITE_ID_KEYS)?.toLowerCase(),
+            name: firstString(record, WEBSITE_NAME_KEYS) ?? baseName(root),
+        };
+    }
+
+    const metadataRoot = vscode.Uri.joinPath(root, CODE_SITE_FOLDER);
+    const codeFile = vscode.Uri.joinPath(metadataRoot, WEBSITE_FILE);
+    const config = await readJson(vscode.Uri.joinPath(root, CODE_SITE_CONFIG));
+    const hasMetadata = await exists(codeFile);
+    if (!hasMetadata && !config) {
         return undefined;
     }
 
-    let record: Record<string, unknown> = {};
-    try {
-        const text = new TextDecoder().decode(await vscode.workspace.fs.readFile(file));
-        const parsed = yaml.load(text);
-        if (parsed && typeof parsed === 'object') {
-            record = parsed as Record<string, unknown>;
-        }
-    } catch {
-        // Unreadable YAML: still a site folder, just without metadata.
-    }
-
+    const record = hasMetadata ? await readYaml(codeFile) : {};
+    const configName = typeof config?.siteName === 'string' ? config.siteName.trim() : undefined;
     return {
         root,
+        metadataRoot,
+        kind: 'code',
         websiteId: firstString(record, WEBSITE_ID_KEYS)?.toLowerCase(),
-        name: firstString(record, WEBSITE_NAME_KEYS) ?? baseName(root),
+        name: firstString(record, WEBSITE_NAME_KEYS) ?? (configName || baseName(root)),
+        hasConfig: config !== undefined,
+        compiledPath: typeof config?.compiledPath === 'string' ? config.compiledPath : undefined,
     };
 }
 
 /**
- * Finds downloaded sites: each workspace folder that contains website.yml,
- * otherwise its immediate subfolders that do (e.g. a workspace opened on the
- * parent folder that pac downloads into).
+ * Finds sites: each workspace folder that is a site folder or code-site
+ * project, otherwise its immediate subfolders that are (e.g. a workspace
+ * opened on the parent folder that pac downloads into).
  */
 export async function findPortalSites(): Promise<PortalSite[]> {
     const sites: PortalSite[] = [];
@@ -120,8 +165,8 @@ export interface SyncedEnvironment {
  * `<host>-manifest.yml` files in `.portalconfig`. Only the user's own site
  * folder is read.
  */
-export async function syncedEnvironments(siteRoot: vscode.Uri): Promise<SyncedEnvironment[]> {
-    const folder = vscode.Uri.joinPath(siteRoot, '.portalconfig');
+export async function syncedEnvironments(site: PortalSite): Promise<SyncedEnvironment[]> {
+    const folder = vscode.Uri.joinPath(site.metadataRoot, '.portalconfig');
     let entries: [string, vscode.FileType][] = [];
     try {
         entries = await vscode.workspace.fs.readDirectory(folder);

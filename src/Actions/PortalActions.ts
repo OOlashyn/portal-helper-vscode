@@ -14,7 +14,8 @@ import { DataModelService, modelLabel } from '../Helpers/DataModel';
 import { PacRunner } from '../Helpers/PacRunner';
 import { Settings, SiteState } from '../Helpers/Settings';
 import { UploadGuard } from '../Helpers/UploadGuard';
-import { exists, listDeploymentProfiles, PortalSite } from '../Helpers/Workspace';
+import { baseName, exists, listDeploymentProfiles, PortalSite } from '../Helpers/Workspace';
+import { pacSiteFolderName } from '../Helpers/PacParser';
 
 const NO_PROFILE = 'No deployment profile';
 
@@ -167,13 +168,17 @@ export class PortalActions {
     }
 
     public async DownloadLatestPortal(): Promise<void> {
-        const site = await pickPortalSite({ title: 'Download Latest', autoSelectSingle: true });
+        const site = await pickPortalSite({ title: 'Download Latest', autoSelectSingle: true, kinds: ['portal', 'code'] });
         if (!site || !this.requireWebsiteId(site)) {
             return;
         }
 
         // pac creates the site folder inside --path, so download into the parent folder.
         const parentPath = vscode.Uri.joinPath(site.root, '..').fsPath;
+
+        if (site.kind === 'code') {
+            return this.downloadLatestCodeSite(site, parentPath);
+        }
 
         const command = (version: ModelVersion) =>
             Commands.Download({
@@ -202,9 +207,14 @@ export class PortalActions {
             title,
             autoSelectSingle: currentPortal,
             allowBrowse: !currentPortal,
+            kinds: ['portal', 'code'],
         });
         if (!site) {
             return;
+        }
+
+        if (site.kind === 'code') {
+            return this.uploadCodeSiteProject(site);
         }
 
         const resolved = await this.dataModel.resolve(site.websiteId, site.name);
@@ -339,6 +349,74 @@ export class PortalActions {
             Commands.Clone({ path: site.root.fsPath, outputDirectory, name: name || undefined, overwrite }),
             { title: `Clone "${site.name}"` }
         );
+    }
+
+    /**
+     * Download Latest for a code site. pac always writes to
+     * `<path>/<site folder name>/.powerpages-site`, so this refreshes the open
+     * project only when its folder has the name pac derives from the site.
+     */
+    private async downloadLatestCodeSite(site: PortalSite, parentPath: string): Promise<void> {
+        const lines = [
+            `Files in ${site.metadataRoot.fsPath} are replaced with the version from the environment.`,
+            'Your source code and build output outside .powerpages-site are not part of this download.',
+        ];
+        const expected = pacSiteFolderName(site.name);
+        if (expected && expected !== baseName(site.root).toLowerCase()) {
+            lines.push(
+                '',
+                `pac writes the download to a folder named after the site, probably "${expected}", ` +
+                    `so it may go to ${vscode.Uri.joinPath(vscode.Uri.file(parentPath), expected).fsPath} instead of this project.`
+            );
+        }
+
+        const choice = await vscode.window.showWarningMessage(
+            `Download the latest "${site.name}" code site from the environment?`,
+            { modal: true, detail: lines.join('\n') },
+            'Download'
+        );
+        if (choice !== 'Download') {
+            return;
+        }
+
+        await this.runner.run(
+            Commands.DownloadCodeSite({
+                path: parentPath,
+                websiteId: site.websiteId!,
+                overwrite: true,
+                environment: Settings.environment(),
+            }),
+            { title: `Download latest code site "${site.name}"` }
+        );
+    }
+
+    /** Upload / Upload Current for a code-site project: `upload-code-site --rootPath`, settings from powerpages.config.json. */
+    private async uploadCodeSiteProject(site: PortalSite): Promise<void> {
+        if (!site.hasConfig) {
+            const choice = await vscode.window.showErrorMessage(
+                `Power Pages Helper: ${site.name} has no powerpages.config.json, so pac doesn't know which build output to upload. ` +
+                    'Use Upload Code Site to choose it.',
+                'Upload Code Site'
+            );
+            if (choice) {
+                void vscode.commands.executeCommand('portal-helper-vscode.uploadCodeSite');
+            }
+            return;
+        }
+
+        if (site.compiledPath && !(await exists(vscode.Uri.joinPath(site.root, site.compiledPath)))) {
+            vscode.window.showErrorMessage(
+                `Power Pages Helper: Build output "${site.compiledPath}" wasn't found in ${site.root.fsPath}. Build the site first (for example npm run build).`
+            );
+            return;
+        }
+
+        const command = Commands.UploadCodeSite({ rootPath: site.root.fsPath });
+        if (!(await this.uploadGuard.confirm(site))) {
+            return;
+        }
+
+        await this.runner.run(command, { title: `Upload code site "${site.name}"` });
     }
 
     private requireWebsiteId(site: PortalSite): boolean {

@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { environmentHost, manifestHost, parseAuthProfiles, parseWebsites } from '../Helpers/PacParser';
+import { environmentHost, manifestHost, pacSiteFolderName, parseAuthProfiles, parseWebsites } from '../Helpers/PacParser';
 
 describe('manifestHost', () => {
     it('reads the environment host from .portalconfig manifest names', () => {
@@ -7,6 +7,14 @@ describe('manifestHost', () => {
         assert.strictEqual(manifestHost('Contoso.CRM.dynamics.com-manifest.YML'), 'contoso.crm.dynamics.com');
         assert.strictEqual(manifestHost('manifest.yml'), undefined);
         assert.strictEqual(manifestHost('portallanguage.yml'), undefined);
+    });
+});
+
+describe('pacSiteFolderName', () => {
+    it('matches the folder names pac created for real sites', () => {
+        assert.strictEqual(pacSiteFolderName('EcoFlux'), 'ecoflux');
+        assert.strictEqual(pacSiteFolderName('Sample React Portal'), 'sample-react-portal');
+        assert.strictEqual(pacSiteFolderName('CLI Portal - site-8xhnc'), 'cli-portal---site-8xhnc');
     });
 });
 

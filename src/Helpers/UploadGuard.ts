@@ -83,7 +83,7 @@ export class UploadGuard {
 
         // pac records every environment it synced this folder with in .portalconfig;
         // the newest manifest is the environment the folder was last downloaded from or uploaded to.
-        const synced = await syncedEnvironments(site.root);
+        const synced = await syncedEnvironments(site);
         const lastSynced = synced[0]?.host;
         if (mode === 'whenChanged' && target.host && target.host === lastSynced) {
             return true;

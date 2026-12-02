@@ -5,6 +5,7 @@ import { inputText, pickFolder, pickWebsite, pickYesNo } from '../Helpers/Picker
 import { DataModelService } from '../Helpers/DataModel';
 import { PacRunner } from '../Helpers/PacRunner';
 import { Settings } from '../Helpers/Settings';
+import { readSite } from '../Helpers/Workspace';
 
 type MigrationAction = 'migrate' | 'status' | 'reset' | 'revert';
 
@@ -19,6 +20,15 @@ export class CodeSiteActions {
 
         const rootPath = await pickFolder(`${title}: project root folder`);
         if (!rootPath) {
+            return;
+        }
+
+        // With powerpages.config.json, pac reads compiledPath and siteName from it.
+        const project = await readSite(vscode.Uri.file(rootPath));
+        if (project?.kind === 'code' && project.hasConfig) {
+            await this.runner.run(Commands.UploadCodeSite({ rootPath }), {
+                title: `Upload code site "${project.name}"`,
+            });
             return;
         }
 

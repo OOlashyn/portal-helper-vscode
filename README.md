@@ -14,7 +14,7 @@ When the terminal's shell supports VS Code shell integration (PowerShell, bash, 
 
 - **Folders**: pick a workspace folder, browse, or type an absolute path.
 - **Websites**: chosen from `pac pages list` for the active auth profile, or typed as an ID.
-- **Downloaded sites**: found automatically when the workspace folder contains `website.yml`, or when one of its immediate subfolders does. Opening the parent folder that `pac` downloads into is recommended, because `pac pages download` replaces the site folder (including any `.vscode` folder inside it).
+- **Downloaded sites and code-site projects**: found automatically when the workspace folder (or one of its immediate subfolders) contains `website.yml`, or is a code-site project with `powerpages.config.json` or `.powerpages-site`. Opening the parent folder that `pac` downloads into is recommended, because `pac pages download` replaces the site folder (including any `.vscode` folder inside it).
 
 ## Requirements
 
@@ -26,9 +26,9 @@ When the terminal's shell supports VS Code shell integration (PowerShell, bash, 
 | ------- | ----------- |
 | List Portals | `pac pages list` for the current environment |
 | Download Portal | Download a website into a chosen folder (entities, data model, overwrite). Code sites (SPA) are downloaded with `download-code-site` automatically |
-| Download Latest | Re-download the site in the workspace, using its `website.yml` |
+| Download Latest | Re-download the site in the workspace, using its `website.yml`. For a code-site project, re-downloads `.powerpages-site` with `download-code-site` after a confirmation |
 | Upload Portal | Upload a site (deployment profile, data model, changed or all content) |
-| Upload Current Portal | Upload the site in the workspace without prompts |
+| Upload Current Portal | Upload the site in the workspace without prompts. A code-site project is uploaded with `upload-code-site --rootPath`, using its `powerpages.config.json` |
 | Set Data Model Version | Choose Enhanced (2) or Standard (1) for a downloaded site |
 | Migrate Data Model | Migrate to the Enhanced Data Model, check status, reset or revert |
 | Migrate to Bootstrap 5 | `pac pages bootstrap-migrate` for a site |

@@ -270,3 +270,13 @@ export function environmentHost(value: string | undefined): string | undefined {
         return undefined;
     }
 }
+
+/**
+ * Folder name pac creates for a site inside --path (observed: "EcoFlux" ->
+ * "ecoflux", "Sample React Portal" -> "sample-react-portal",
+ * "CLI Portal - site-8xhnc" -> "cli-portal---site-8xhnc"). Best effort: used
+ * only to warn that a download may not land in the folder the user has open.
+ */
+export function pacSiteFolderName(siteName: string): string {
+    return siteName.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
+}

@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import type { ModelVersion } from './Commands';
 import { AuthProfileInfo, parseAuthProfiles, WebsiteInfo } from './PacParser';
 import { listWebsites, runPacWithProgress } from './Pac';
-import { findPortalSites, PortalSite, readSite } from './Workspace';
+import { findPortalSites, PortalSite, readSite, SiteKind } from './Workspace';
 import {
     normalizeEntityList,
     validateGuid,
@@ -87,11 +87,14 @@ export interface PickSiteOptions {
     autoSelectSingle?: boolean;
     /** Offer "Browse..." for a site folder outside the workspace. */
     allowBrowse?: boolean;
+    /** Site types the command works with (default: design studio sites only). */
+    kinds?: SiteKind[];
 }
 
 /** Lets the user choose a downloaded site folder (one that contains website.yml). */
 export async function pickPortalSite(options: PickSiteOptions): Promise<PortalSite | undefined> {
-    const sites = await findPortalSites();
+    const kinds = options.kinds ?? ['portal'];
+    const sites = (await findPortalSites()).filter((site) => kinds.includes(site.kind));
 
     if (sites.length === 1 && options.autoSelectSingle) {
         return sites[0];
@@ -99,14 +102,16 @@ export async function pickPortalSite(options: PickSiteOptions): Promise<PortalSi
 
     if (sites.length === 0 && !options.allowBrowse) {
         vscode.window.showErrorMessage(
-            'Power Pages Helper: No site found. Open a folder that contains website.yml, or its parent folder.'
+            kinds.includes('code')
+                ? 'Power Pages Helper: No site found. Open a downloaded site folder (website.yml) or a code-site project (powerpages.config.json or .powerpages-site), or their parent folder.'
+                : 'Power Pages Helper: No site found. Open a folder that contains website.yml, or its parent folder.'
         );
         return undefined;
     }
 
     const items: ValueItem<PortalSite | typeof BROWSE>[] = sites.map((site) => ({
-        label: `$(globe) ${site.name}`,
-        description: site.root.fsPath,
+        label: `${site.kind === 'code' ? '$(code)' : '$(globe)'} ${site.name}`,
+        description: site.kind === 'code' ? `Code site · ${site.root.fsPath}` : site.root.fsPath,
         detail: site.websiteId,
         value: site,
     }));
@@ -125,7 +130,14 @@ export async function pickPortalSite(options: PickSiteOptions): Promise<PortalSi
     }
     const site = await readSite(folder);
     if (!site) {
-        vscode.window.showErrorMessage(`Power Pages Helper: website.yml was not found in ${folder.fsPath}`);
+        vscode.window.showErrorMessage(`Power Pages Helper: ${folder.fsPath} isn't a site folder or code-site project.`);
+        return undefined;
+    }
+    if (!kinds.includes(site.kind)) {
+        vscode.window.showErrorMessage(
+            `Power Pages Helper: ${site.name} is a ${site.kind === 'code' ? 'code site' : 'design studio site'}, which this command doesn't support.`
+        );
+        return undefined;
     }
     return site;
 }
