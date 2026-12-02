@@ -1,5 +1,24 @@
 import * as assert from 'assert';
-import { parseAuthProfiles, parseWebsites } from '../Helpers/PacParser';
+import { environmentHost, manifestHost, parseAuthProfiles, parseWebsites } from '../Helpers/PacParser';
+
+describe('manifestHost', () => {
+    it('reads the environment host from .portalconfig manifest names', () => {
+        assert.strictEqual(manifestHost('org73fd742a.crm4.dynamics.com-manifest.yml'), 'org73fd742a.crm4.dynamics.com');
+        assert.strictEqual(manifestHost('Contoso.CRM.dynamics.com-manifest.YML'), 'contoso.crm.dynamics.com');
+        assert.strictEqual(manifestHost('manifest.yml'), undefined);
+        assert.strictEqual(manifestHost('portallanguage.yml'), undefined);
+    });
+});
+
+describe('environmentHost', () => {
+    it('extracts the host from URLs and ignores IDs or names', () => {
+        assert.strictEqual(environmentHost('https://org73fd742a.crm4.dynamics.com/'), 'org73fd742a.crm4.dynamics.com');
+        assert.strictEqual(environmentHost('Contoso.crm.dynamics.com'), 'contoso.crm.dynamics.com');
+        assert.strictEqual(environmentHost('7cf27144-3151-4e0d-9cbe-1fa930356aa7'), undefined);
+        assert.strictEqual(environmentHost('Contoso Dev'), undefined);
+        assert.strictEqual(environmentHost(undefined), undefined);
+    });
+});
 
 describe('parseWebsites', () => {
     it('parses pac pages list output', () => {

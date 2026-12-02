@@ -193,18 +193,18 @@
 					},
 					"portalHelper.confirmUploadEnvironment": {
 						"type": "string",
-						"default": "whenChanged",
+						"default": "never",
 						"enum": [
+							"never",
 							"whenChanged",
-							"always",
-							"never"
+							"always"
 						],
 						"enumDescriptions": [
-							"Ask when a site is uploaded to a different environment than last time (or for the first time)",
-							"Ask before every upload",
-							"Never ask"
+							"Don't check (no extra pac call before uploading)",
+							"Ask when the target isn't the environment the site folder was last synced with (per .portalconfig)",
+							"Ask before every upload"
 						],
-						"markdownDescription": "Confirm the target environment (from `pac auth who` or `#portalHelper.environment#`) before uploading a site. The confirmation also says whether the site already exists in that environment."
+						"markdownDescription": "Opt-in check of the target environment before uploading a site, for when you also work with test or production environments. The target comes from `#portalHelper.environment#` or the active auth profile (`pac auth list`, which adds a few seconds per upload). `whenChanged` compares it with the newest `*-manifest.yml` that `pac` keeps in the site's `.portalconfig` folder, so the usual download, change, upload loop isn't interrupted."
 					},
 					"portalHelper.detectModelVersion": {
 						"type": "boolean",

@@ -1,6 +1,7 @@
 import * as yaml from 'js-yaml';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { manifestHost } from './PacParser';
 
 export interface PortalSite {
     root: vscode.Uri;
@@ -107,4 +108,34 @@ export async function listDeploymentProfiles(siteRoot: vscode.Uri): Promise<stri
     } catch {
         return [];
     }
+}
+
+export interface SyncedEnvironment {
+    host: string;
+    modified: number;
+}
+
+/**
+ * Environments pac has synced this site folder with, newest first, from the
+ * `<host>-manifest.yml` files in `.portalconfig`. Only the user's own site
+ * folder is read.
+ */
+export async function syncedEnvironments(siteRoot: vscode.Uri): Promise<SyncedEnvironment[]> {
+    const folder = vscode.Uri.joinPath(siteRoot, '.portalconfig');
+    let entries: [string, vscode.FileType][] = [];
+    try {
+        entries = await vscode.workspace.fs.readDirectory(folder);
+    } catch {
+        return [];
+    }
+
+    const result: SyncedEnvironment[] = [];
+    for (const [name, type] of entries) {
+        const host = type === vscode.FileType.File ? manifestHost(name) : undefined;
+        if (host) {
+            const stat = await vscode.workspace.fs.stat(vscode.Uri.joinPath(folder, name));
+            result.push({ host, modified: stat.mtime });
+        }
+    }
+    return result.sort((a, b) => b.modified - a.modified);
 }

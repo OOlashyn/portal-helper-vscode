@@ -37,9 +37,10 @@ export class Settings {
         return config().get<string>('environment')?.trim() || undefined;
     }
 
+    /** Opt-in: off ('never') unless the user turns it on. */
     public static confirmUploadEnvironment(): 'whenChanged' | 'always' | 'never' {
         const value = config().get<string>('confirmUploadEnvironment');
-        return value === 'always' || value === 'never' ? value : 'whenChanged';
+        return value === 'always' || value === 'whenChanged' ? value : 'never';
     }
 
     public static detectModelVersion(): boolean {

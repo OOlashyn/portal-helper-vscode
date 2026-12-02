@@ -246,3 +246,27 @@ export function parseAuthProfiles(output: string): AuthProfileInfo[] {
 
     return result;
 }
+
+/**
+ * Environment host from a `.portalconfig` manifest file name, which pac writes
+ * per environment a site folder was synced with:
+ * `org123.crm4.dynamics.com-manifest.yml` -> `org123.crm4.dynamics.com`.
+ * The environment-independent `manifest.yml` returns undefined.
+ */
+export function manifestHost(fileName: string): string | undefined {
+    const match = /^(.+)-manifest\.yml$/i.exec(fileName);
+    return match ? match[1].toLowerCase() : undefined;
+}
+
+/** Host of an environment URL ("https://org.crm.dynamics.com/" -> "org.crm.dynamics.com"); undefined for IDs or names. */
+export function environmentHost(value: string | undefined): string | undefined {
+    if (!value) {
+        return undefined;
+    }
+    try {
+        const url = new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`);
+        return url.hostname.includes('.') ? url.hostname.toLowerCase() : undefined;
+    } catch {
+        return undefined;
+    }
+}

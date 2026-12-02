@@ -73,14 +73,19 @@ The downloaded files look the same for both data models, so detection needs the 
 
 ## Upload environment check
 
-Before an upload, the extension reads the target environment from `pac auth who` (or `portalHelper.environment`). When a site is about to be uploaded to a different environment than last time, or for the first time, it asks for confirmation. The prompt shows the environment, its type, the last environment this site was uploaded to, and whether the site already exists there (uploading creates it otherwise). **Switch Auth Profile** is one click away. If the environment can't be determined (for example `pac auth who` fails), you're asked whether to upload anyway. Set `portalHelper.confirmUploadEnvironment` to `always` to confirm every upload, or `never` to turn the check off.
+Off by default, so the usual download, change, upload loop has no extra step or delay. Turn it on with `portalHelper.confirmUploadEnvironment` if you also upload to test or production environments:
+
+- `whenChanged`: before an upload, the target environment is read from `portalHelper.environment` or the active auth profile (`pac auth list`, a few seconds). `pac` keeps a `<host>-manifest.yml` in the site's `.portalconfig` folder for every environment it synced the folder with; if the target is the environment of the newest one (the one the folder was last downloaded from or uploaded to), the upload goes ahead without asking. Otherwise you're asked to confirm.
+- `always`: confirm every upload.
+
+The prompt shows the environment, the auth profile, its type, which environment the folder was last synced with (or that it was never synced with this one), and whether the site already exists there (uploading creates it otherwise). **Switch Auth Profile** is one click away. If the target can't be determined, you're asked whether to upload anyway. The check only runs `pac` commands and reads the site folder; it doesn't read `pac`'s own configuration files.
 
 ## Settings
 
 | Setting | Description |
 | ------- | ----------- |
 | `portalHelper.modelVersion` | Default data model version for sites without a saved version (`2` Enhanced, `1` Standard) |
-| `portalHelper.confirmUploadEnvironment` | Confirm the target environment before uploading: `whenChanged` (default), `always` or `never` |
+| `portalHelper.confirmUploadEnvironment` | Opt-in check of the target environment before uploading: `never` (default), `whenChanged` or `always` |
 | `portalHelper.detectModelVersion` | Detect each site's data model with `pac pages list --verbose` (default on) |
 | `portalHelper.environment` | Optional `--environment` (ID or URL) for `pac pages` commands. Empty uses the active auth profile |
 | `portalHelper.pacPath` | Command or full path used to read `pac pages list` / `pac auth list` for the pickers |

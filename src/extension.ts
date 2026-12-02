@@ -17,7 +17,7 @@ export function activate(context: vscode.ExtensionContext): void {
     const state = new SiteState(context.globalState);
     const dataModel = new DataModelService(state);
     const runner = new PacRunner(dataModel);
-    const uploadGuard = new UploadGuard(context.globalState);
+    const uploadGuard = new UploadGuard();
     const portal = new PortalActions(state, dataModel, runner, uploadGuard);
     const codeSite = new CodeSiteActions(dataModel, runner);
     const files = new FileActions();

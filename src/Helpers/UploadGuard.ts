@@ -1,55 +1,54 @@
 import * as vscode from 'vscode';
-import { listWebsites, whoAmI } from './Pac';
+import { listWebsites, runPac, whoAmI } from './Pac';
+import { environmentHost, parseAuthProfiles } from './PacParser';
 import { Settings } from './Settings';
-import type { PortalSite } from './Workspace';
+import { PortalSite, syncedEnvironments } from './Workspace';
 
 interface TargetEnvironment {
-    key: string;
+    /** Environment host (e.g. org.crm.dynamics.com) when known; compared with .portalconfig manifests. */
+    host?: string;
     name: string;
     detail?: string;
 }
 
-interface LastUpload {
-    key: string;
-    name: string;
-}
-
 /**
- * Confirms the target environment before an upload, so content isn't pushed
- * to the wrong environment because a different auth profile is active.
- * By default it asks only when a site is uploaded to an environment it wasn't
- * uploaded to last time.
+ * Opt-in check of the target environment before an upload
+ * (`portalHelper.confirmUploadEnvironment`, off by default). Uses only pac
+ * commands and the site folder's own `.portalconfig`; it never reads pac's
+ * private files.
  */
 export class UploadGuard {
-    constructor(private readonly memento: vscode.Memento) { }
-
-    private static key(site: PortalSite): string {
-        return `uploadEnvironment:${(site.websiteId ?? site.root.fsPath).toLowerCase()}`;
-    }
-
     /** The upload target, or a reason it couldn't be determined. */
     private async targetEnvironment(): Promise<TargetEnvironment | { error: string }> {
         const configured = Settings.environment();
         if (configured) {
-            return { key: configured.toLowerCase(), name: configured, detail: 'From the portalHelper.environment setting' };
+            return {
+                host: environmentHost(configured),
+                name: configured,
+                detail: 'From the portalHelper.environment setting',
+            };
         }
 
         try {
-            const who = await whoAmI();
-            const key = who.environmentId ?? who.environmentUrl?.toLowerCase();
-            if (!key) {
-                return { error: 'pac auth who did not report an environment.' };
+            const profiles = parseAuthProfiles(await runPac(['auth', 'list']));
+            const active = profiles.find((profile) => profile.active);
+            if (!active) {
+                return { error: 'No active auth profile.' };
             }
-            const type = who.environmentType ? `${who.environmentType} environment` : undefined;
+            const label = active.name || active.environment || active.friendlyName;
             return {
-                key,
-                name: who.environmentName ?? who.environmentUrl ?? key,
-                detail: [type, who.environmentUrl, who.user ? `Signed in as ${who.user}` : undefined]
+                host: environmentHost(active.url),
+                name: active.environment ?? active.friendlyName ?? active.url ?? `profile ${active.index}`,
+                detail: [
+                    active.url,
+                    active.user ? `Signed in as ${active.user}` : undefined,
+                    `Auth profile [${active.index}]${label ? ` ${label}` : ''}`,
+                ]
                     .filter(Boolean)
-                    .join(' · '),
+                    .join('\n'),
             };
         } catch (error) {
-            return { error: (error as Error).message || 'pac auth who failed.' };
+            return { error: (error as Error).message || 'pac auth list failed.' };
         }
     }
 
@@ -64,6 +63,7 @@ export class UploadGuard {
             { location: vscode.ProgressLocation.Window, title: 'Power Pages Helper: Checking target environment' },
             () => this.targetEnvironment()
         );
+
         if ('error' in target) {
             // Don't skip the check silently: say why the environment is unknown.
             const choice = await vscode.window.showWarningMessage(
@@ -81,30 +81,40 @@ export class UploadGuard {
             return choice === 'Upload Anyway';
         }
 
-        const memoKey = UploadGuard.key(site);
-        const last = this.memento.get<LastUpload>(memoKey);
-        if (mode === 'whenChanged' && last?.key === target.key) {
+        // pac records every environment it synced this folder with in .portalconfig;
+        // the newest manifest is the environment the folder was last downloaded from or uploaded to.
+        const synced = await syncedEnvironments(site.root);
+        const lastSynced = synced[0]?.host;
+        if (mode === 'whenChanged' && target.host && target.host === lastSynced) {
             return true;
         }
 
         const lines: string[] = [];
         if (target.detail) {
-            lines.push(target.detail);
+            lines.push(target.detail, '');
         }
-        if (last && last.key !== target.key) {
-            lines.push(`Last upload of this site went to: ${last.name}`);
+        if (!lastSynced) {
+            lines.push('This folder has no sync record in .portalconfig.');
+        } else if (target.host && !synced.some((env) => env.host === target.host)) {
+            lines.push(`This folder was never synced with this environment. Last synced with: ${lastSynced}`);
+        } else if (target.host !== lastSynced) {
+            lines.push(`Last synced with: ${lastSynced}`);
         }
-        if (site.websiteId) {
-            try {
-                const sites = await listWebsites(Settings.environment());
-                lines.push(
-                    sites.some((s) => s.id === site.websiteId)
-                        ? 'The site exists in this environment.'
-                        : 'This site was not found in this environment. Uploading will create it there.'
-                );
-            } catch {
-                // Listing failed: confirm without the existence check.
-            }
+
+        // Only now (the prompt is shown anyway) spend the extra pac calls on details.
+        const [who, sites] = await Promise.all([
+            Settings.environment() ? Promise.resolve(undefined) : whoAmI().catch(() => undefined),
+            site.websiteId ? listWebsites(Settings.environment()).catch(() => undefined) : Promise.resolve(undefined),
+        ]);
+        if (who?.environmentType) {
+            lines.push(`Environment type: ${who.environmentType}`);
+        }
+        if (sites) {
+            lines.push(
+                sites.some((s) => s.id === site.websiteId)
+                    ? 'The site exists in this environment.'
+                    : 'The site was not found in this environment. Uploading will create it there.'
+            );
         }
 
         const choice = await vscode.window.showWarningMessage(
@@ -114,13 +124,9 @@ export class UploadGuard {
             'Switch Auth Profile'
         );
 
-        if (choice === 'Upload') {
-            await this.memento.update(memoKey, { key: target.key, name: target.name } satisfies LastUpload);
-            return true;
-        }
         if (choice === 'Switch Auth Profile') {
             void vscode.commands.executeCommand('portal-helper-vscode.switchProfile');
         }
-        return false;
+        return choice === 'Upload';
     }
 }
