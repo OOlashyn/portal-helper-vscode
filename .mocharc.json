@@ -1,0 +1,4 @@
+{
+	"spec": "out/test/**/*.test.js",
+	"ui": "bdd"
+}

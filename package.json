@@ -3,9 +3,9 @@
 	"displayName": "Power Pages Helper",
 	"description": "Set of commands to simplify work with Power Platform CLI for Power Pages/Power Apps Portals",
 	"publisher": "oleksandr-olashyn",
-	"version": "1.4.1",
+	"version": "2.0.0",
 	"engines": {
-		"vscode": "^1.55.0"
+		"vscode": "^1.93.0"
 	},
 	"keywords": [
 		"Power Apps Portals",
@@ -18,9 +18,7 @@
 	"categories": [
 		"Other"
 	],
-	"activationEvents": [
-		"*"
-	],
+	"activationEvents": [],
 	"homepage": "https://github.com/OOlashyn/portal-helper-vscode",
 	"bugs": {
 		"url": "https://github.com/OOlashyn/portal-helper-vscode/issues"
@@ -31,7 +29,7 @@
 	},
 	"license": "MIT",
 	"icon": "icon/main-icon.png",
-	"main": "./out/extension.js",
+	"main": "./dist/extension.js",
 	"contributes": {
 		"commands": [
 			{
@@ -45,6 +43,11 @@
 				"title": "Download Portal"
 			},
 			{
+				"command": "portal-helper-vscode.downloadLatestPortal",
+				"category": "Portal Helper",
+				"title": "Download Latest"
+			},
+			{
 				"command": "portal-helper-vscode.upload",
 				"category": "Portal Helper",
 				"title": "Upload Portal"
@@ -55,9 +58,39 @@
 				"title": "Upload Current Portal"
 			},
 			{
+				"command": "portal-helper-vscode.setModelVersion",
+				"category": "Portal Helper",
+				"title": "Set Data Model Version"
+			},
+			{
+				"command": "portal-helper-vscode.migrateDataModel",
+				"category": "Portal Helper",
+				"title": "Migrate Data Model"
+			},
+			{
 				"command": "portal-helper-vscode.bootstrapMigrate",
 				"category": "Portal Helper",
 				"title": "Migrate to Bootstrap 5"
+			},
+			{
+				"command": "portal-helper-vscode.clone",
+				"category": "Portal Helper",
+				"title": "Clone Portal"
+			},
+			{
+				"command": "portal-helper-vscode.downloadCodeSite",
+				"category": "Portal Helper",
+				"title": "Download Code Site"
+			},
+			{
+				"command": "portal-helper-vscode.uploadCodeSite",
+				"category": "Portal Helper",
+				"title": "Upload Code Site"
+			},
+			{
+				"command": "portal-helper-vscode.CreateDeploymentProfile",
+				"category": "Portal Helper",
+				"title": "Create Deployment Profile"
 			},
 			{
 				"command": "portal-helper-vscode.listProfiles",
@@ -65,19 +98,24 @@
 				"title": "List Auth Profiles"
 			},
 			{
+				"command": "portal-helper-vscode.whoAmI",
+				"category": "Portal Helper",
+				"title": "Show Active Auth Profile"
+			},
+			{
 				"command": "portal-helper-vscode.createProfile",
 				"category": "Portal Helper",
 				"title": "Create New Auth Profile"
 			},
 			{
-				"command": "portal-helper-vscode.deleteProfile",
-				"category": "Portal Helper",
-				"title": "Delete Auth Profile"
-			},
-			{
 				"command": "portal-helper-vscode.switchProfile",
 				"category": "Portal Helper",
 				"title": "Switch Auth Profile"
+			},
+			{
+				"command": "portal-helper-vscode.deleteProfile",
+				"category": "Portal Helper",
+				"title": "Delete Auth Profile"
 			},
 			{
 				"command": "portal-helper-vscode.createCustomJS",
@@ -88,37 +126,29 @@
 				"command": "portal-helper-vscode.createCustomCSS",
 				"category": "Portal Helper",
 				"title": "Create Custom CSS"
-			},
-			{
-				"command": "portal-helper-vscode.downloadLatestPortal",
-				"category": "Portal Helper",
-				"title": "Download Latest"
-			},
-			{
-				"command": "portal-helper-vscode.CreateDeploymentProfile",
-				"category": "Portal Helper",
-				"title": "Create Deployment Profile"
 			}
 		],
 		"menus": {
 			"explorer/context": [
 				{
 					"command": "portal-helper-vscode.createCustomJS",
-					"when": "resourceExtname == .yml"
+					"when": "resourceFilename =~ /\\.(webpage|basicform|advancedformstep)\\.yml$/i",
+					"group": "7_modification@1"
 				},
 				{
 					"command": "portal-helper-vscode.createCustomCSS",
-					"when": "resourceExtname == .yml"
+					"when": "resourceFilename =~ /\\.(webpage|basicform|advancedformstep)\\.yml$/i",
+					"group": "7_modification@2"
 				}
 			],
 			"commandPalette": [
 				{
 					"command": "portal-helper-vscode.createCustomJS",
-					"when": "false"
+					"when": "resourceFilename =~ /\\.(webpage|basicform|advancedformstep)\\.yml$/i"
 				},
 				{
 					"command": "portal-helper-vscode.createCustomCSS",
-					"when": "false"
+					"when": "resourceFilename =~ /\\.(webpage|basicform|advancedformstep)\\.yml$/i"
 				}
 			]
 		},
@@ -148,60 +178,104 @@
 			{
 				"title": "Power Pages Helper",
 				"properties": {
+					"portalHelper.modelVersion": {
+						"type": "string",
+						"default": "2",
+						"enum": [
+							"2",
+							"1"
+						],
+						"enumDescriptions": [
+							"Enhanced Data Model",
+							"Standard Data Model"
+						],
+						"markdownDescription": "Default data model version (`--modelVersion`) for sites that have no saved version. The version you pick when downloading a site, or set with **Set Data Model Version**, is remembered per website ID and takes precedence. Set this in **User** settings: `pac pages download` replaces the site folder, including any `.vscode` folder inside it."
+					},
+					"portalHelper.confirmUploadEnvironment": {
+						"type": "string",
+						"default": "never",
+						"enum": [
+							"never",
+							"whenChanged",
+							"always"
+						],
+						"enumDescriptions": [
+							"Don't check (no extra pac call before uploading)",
+							"Ask when the target isn't the environment the site folder was last synced with (per .portalconfig)",
+							"Ask before every upload"
+						],
+						"markdownDescription": "Opt-in check of the target environment before uploading a site, for when you also work with test or production environments. The target comes from `#portalHelper.environment#` or the active auth profile (`pac auth list`, which adds a few seconds per upload). `whenChanged` compares it with the newest `*-manifest.yml` that `pac` keeps in the site's `.portalconfig` folder, so the usual download, change, upload loop isn't interrupted."
+					},
+					"portalHelper.detectModelVersion": {
+						"type": "boolean",
+						"default": true,
+						"markdownDescription": "Check each site's data model with `pac pages list --verbose` (once per session per site) and save it automatically. Turn off to skip the check and use the saved or default version."
+					},
+					"portalHelper.environment": {
+						"type": "string",
+						"default": "",
+						"markdownDescription": "Optional target environment (`--environment`): an environment ID or URL. Used by list, download, download-code-site, upload and migrate-datamodel. `upload-code-site`, `clone` and `bootstrap-migrate` have no such option and always use the active auth profile. Leave empty to use the environment of the active auth profile. Prefer the URL when `#portalHelper.confirmUploadEnvironment#` is `whenChanged`: it is matched against the environment hosts in `.portalconfig`."
+					},
+					"portalHelper.pacPath": {
+						"type": "string",
+						"default": "pac",
+						"scope": "machine",
+						"markdownDescription": "Command or full path used to run Power Platform CLI when the extension reads `pac pages list` and `pac auth list` to show pickers. Commands sent to the terminal always use `pac`."
+					},
 					"portalHelper.downloadPortal.skipIncludedEntities": {
 						"type": "boolean",
 						"default": false,
-						"description": "Select if you would like to skip Included Entities option in the Download Portal command"
+						"description": "Skip the Included Entities step in the Download Portal command"
 					},
 					"portalHelper.downloadPortal.skipExcludedEntities": {
 						"type": "boolean",
 						"default": false,
-						"description": "Select if you would like to skip Excluded Entities option in the Download Portal command"
+						"description": "Skip the Excluded Entities step in the Download Portal command"
 					},
 					"portalHelper.downloadLatest.includeEntities": {
 						"type": "string",
 						"default": "",
-						"description": "Comma separated list of entities logical names to include"
+						"description": "Comma separated list of entity logical names to include in the Download Latest command"
 					},
 					"portalHelper.downloadLatest.excludeEntities": {
 						"type": "string",
 						"default": "",
-						"description": "Comma separated list of entities logical names to exclude"
+						"description": "Comma separated list of entity logical names to exclude in the Download Latest command"
 					},
 					"portalHelper.downloadLatest.modelVersion": {
 						"type": "string",
 						"default": "",
-						"description": "Specify version of the model to download (1 or 2). If not specified, the version 1 will be downloaded"
+						"markdownDeprecationMessage": "Use `#portalHelper.modelVersion#` instead. This value is still read when the new setting is not set.",
+						"description": "Deprecated: use portalHelper.modelVersion."
 					}
 				}
 			}
 		]
 	},
 	"scripts": {
-		"vscode:prepublish": "npm run compile",
-		"compile": "tsc -p ./",
-		"watch": "tsc -watch -p ./",
-		"pretest": "npm run compile && npm run lint",
-		"lint": "eslint src --ext ts",
-		"test": "node ./out/test/runTest.js",
-		"deploy": "vsce publish --yarn"
+		"vscode:prepublish": "npm run check-types && node esbuild.mjs --production",
+		"compile": "npm run check-types && node esbuild.mjs",
+		"watch": "node esbuild.mjs --watch",
+		"check-types": "tsc --noEmit",
+		"lint": "eslint src",
+		"compile-tests": "tsc --outDir out",
+		"test": "npm run compile-tests && mocha",
+		"package": "vsce package",
+		"publish": "vsce publish"
 	},
 	"devDependencies": {
-		"@types/glob": "^7.1.3",
-		"@types/mocha": "^8.0.4",
-		"@types/node": "^12.11.7",
-		"@types/vscode": "^1.55.0",
-		"@typescript-eslint/eslint-plugin": "^4.14.1",
-		"@typescript-eslint/parser": "^4.14.1",
-		"eslint": "^7.19.0",
-		"glob": "^7.1.6",
-		"mocha": "^8.2.1",
-		"typescript": "^4.1.3",
-		"vsce": "^2.10.0",
-		"vscode-test": "^1.5.0"
+		"@types/js-yaml": "^4.0.9",
+		"@types/mocha": "^10.0.10",
+		"@types/node": "^22.20.7",
+		"@types/vscode": "~1.93.0",
+		"@vscode/vsce": "^4.1.1",
+		"esbuild": "^0.28.2",
+		"eslint": "^10.0.0",
+		"mocha": "^12.0.3",
+		"typescript": "~5.9.3",
+		"typescript-eslint": "^8.74.0"
 	},
 	"dependencies": {
-		"@types/js-yaml": "^4.0.1",
 		"js-yaml": "^4.1.0"
 	}
 }

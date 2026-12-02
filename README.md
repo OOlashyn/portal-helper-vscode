@@ -1,62 +1,100 @@
 # Power Pages Helper
 
-Set of commands to simplify work with Power Platform CLI for Power Pages.
+Set of commands to simplify work with [Power Platform CLI](https://learn.microsoft.com/power-platform/developer/cli/reference/pages) for Power Pages.
 
 ## Usage
 
-You can view list of available commands via `Ctrl+Shift+P` and type **Portal Helper**. There are context menu commands as well. See the full list of available commands and shortcuts below.
+Open the Command Palette (`Ctrl+Shift+P`) and type **Portal Helper**. Commands pick folders, websites and auth profiles from lists, and run the matching `pac` command in the **Power Pages Helper** terminal so you can follow its output.
+
+When the terminal's shell supports VS Code shell integration (PowerShell, bash, zsh, fish; not cmd.exe), the extension also waits for each command and reports the result:
+
+- a notification when the command finishes, with how long it took, or the error `pac` printed;
+- when `pac` says the site uses the other data model, the version is saved for the site and you can **Retry** with the right `--modelVersion`;
+- when there's no auth profile, a shortcut to create or switch one.
+
+- **Folders**: pick a workspace folder, browse, or type an absolute path.
+- **Websites**: chosen from `pac pages list` for the active auth profile, or typed as an ID.
+- **Downloaded sites and code-site projects**: found automatically when the workspace folder (or one of its immediate subfolders) contains `website.yml`, or is a code-site project with `powerpages.config.json` or `.powerpages-site`. Opening the parent folder that `pac` downloads into is recommended, because `pac pages download` replaces the site folder (including any `.vscode` folder inside it).
 
 ## Requirements
 
-You need to have the following prerequisites on your machine:
+[Power Platform CLI](https://aka.ms/PowerAppsCLI) (`pac`). The CLI bundled with the [Power Platform Tools](https://marketplace.visualstudio.com/items?itemName=microsoft-IsvExpTools.powerplatform-vscode) extension is detected automatically.
 
-1. [npm](https://nodejs.org/en/)
-2. [PCF CLI](https://aka.ms/PowerAppsCLI)
-
-## List of all available commands
+## Commands
 
 | Command | Description |
-| ------- | ----------------- |
-| List Portals | Shows the list of available portals for current Dataverse organization |
-| Download Portal | Download portal by id from current Dataverse org to specified local path |
-| Download Latest | Download latest version of the portal by id specified in website.yml from current folder |
-| Update Download Latest Settings | Allows to update setting for Download Latest command and download portal based on the new settings |
-| Upload Portal | Upload portal from local folder to current Dataverse org |
-| Upload Current Portal | Upload portal from open workspace folder to current Dataverse org |
-| Migrate to Bootstrap 5 | Convert existing Portal to Bootstrap 5 (will generate a new folder with updated portal) |
-| Create New Auth Profile | Creates a new auth profile for specified Dataverse org |
-| List Auth Profiles | Shows list of profiles that are authenticated with Dataverse orgs for current machine. |
-| Delete Auth Profile | Deletes a specific profile from the current machine |
-| Switch Auth Profile | Changes the default profile connected to Dataverse org |
-| Create Deployment Profile | Allows to create new deployment profile |
+| ------- | ----------- |
+| List Portals | `pac pages list` for the current environment |
+| Download Portal | Download a website into a chosen folder (entities, data model, overwrite). Code sites (SPA) are downloaded with `download-code-site` automatically |
+| Download Latest | Re-download the site in the workspace, using its `website.yml`. For a code-site project, re-downloads `.powerpages-site` with `download-code-site` after a confirmation |
+| Upload Portal | Upload a site (deployment profile, data model, changed or all content) |
+| Upload Current Portal | Upload the site in the workspace without prompts (with several sites, the one containing the file you're editing). A code-site project is uploaded with `upload-code-site --rootPath`, using its `powerpages.config.json` |
+| Set Data Model Version | Choose Enhanced (2) or Standard (1) for a downloaded site |
+| Migrate Data Model | Migrate to the Enhanced Data Model, check status, reset or revert |
+| Migrate to Bootstrap 5 | `pac pages bootstrap-migrate` for a site |
+| Clone Portal | `pac pages clone` a site into a new folder |
+| Download Code Site | `pac pages download-code-site`. Regular (non-SPA) sites are downloaded with Download Portal automatically |
+| Upload Code Site | `pac pages upload-code-site` |
+| Create Deployment Profile | Create `deployment-profiles/<name>.deployment.yml` in a site |
+| List Auth Profiles | `pac auth list` |
+| Show Active Auth Profile | `pac auth who` |
+| Create New Auth Profile | `pac auth create` with an optional environment and name |
+| Switch Auth Profile | Pick a profile and `pac auth select` it |
+| Delete Auth Profile | Pick a profile and `pac auth delete` it, after confirmation |
 
 ### Context menu commands
 
-| Context Menu Command | Description |
-| ------- | ----------------- |
-| Create Custom JS | Creates Custom Javascript file (code that will be present in Custom Javascript section of Web Page, Basic Form or Advance Form Step) |
-| Create Custom CSS | Creates Custom CSS file (code that will be present in Custom CSS section of Web Page, Basic Form or Advance Form Step) |
+On `.webpage.yml`, `.basicform.yml` and `.advancedformstep.yml` files in the Explorer:
 
-### Keyboard Shortcuts
+| Command | Description |
+| ------- | ----------- |
+| Create Custom JS | Creates and opens the `.custom_javascript.js` file for the record |
+| Create Custom CSS | Creates and opens the `.custom_css.css` file for the record |
 
-| Command | Keyboard Shortcut |
-| ------- | ----------------- |
-| Upload Portal | `Ctrl + U, Ctrl + P` |
-| Upload Current Portal | `Ctrl + U, Ctrl + C` |
-| List Portal | `Ctrl + L, Ctrl + P` |
-| Download Portal | `Ctrl + D, Ctrl + P` |
-| Download Latest | `Ctrl + D, Ctrl + L` |
+### Keyboard shortcuts
 
-### Available Settings
+| Command | Shortcut |
+| ------- | -------- |
+| Upload Portal | `Ctrl+U, Ctrl+P` |
+| Upload Current Portal | `Ctrl+U, Ctrl+C` |
+| List Portals | `Ctrl+L, Ctrl+P` |
+| Download Portal | `Ctrl+D, Ctrl+P` |
+| Download Latest | `Ctrl+D, Ctrl+L` |
+
+## Data model version
+
+Every download and upload passes `--modelVersion`, and the extension works out the right value for you:
+
+1. **Detected**: the first time a site is used in a VS Code session, the extension runs `pac pages list --verbose`, which reports the data model of each active site. The result is saved for that website ID, and you get a notification when it differs from what was used before (for example a Standard Data Model site, or a site that was migrated).
+2. **Saved**: the version saved for the website ID: detected earlier, picked in **Download Portal** or **Upload Portal**, set with **Set Data Model Version**, or changed by **Migrate Data Model**. It is stored by the extension, so re-downloading the site doesn't lose it.
+3. **Default**: the `portalHelper.modelVersion` setting (default `2`, Enhanced Data Model).
+
+The downloaded files look the same for both data models, so detection needs the site to be active in the environment of the current auth profile (or `portalHelper.environment`). For inactive sites, or when `pac` can't be reached, the saved or default version is used. Pickers mark the preselected version as *detected*, *saved* or *default*. Turn detection off with `portalHelper.detectModelVersion`.
+
+## Upload environment check
+
+Off by default, so the usual download, change, upload loop has no extra step or delay. Turn it on with `portalHelper.confirmUploadEnvironment` if you also upload to test or production environments:
+
+- `whenChanged`: before an upload, the target environment is read from `portalHelper.environment` or the active auth profile (`pac auth list`, a few seconds). `pac` keeps a `<host>-manifest.yml` in the site's `.portalconfig` folder for every environment it synced the folder with; if the target is the environment of the newest one (the one the folder was last downloaded from or uploaded to), the upload goes ahead without asking. Otherwise you're asked to confirm.
+- `always`: confirm every upload.
+
+The prompt shows the environment, the auth profile, its type, which environment the folder was last synced with (or that it was never synced with this one), and whether the site already exists there (uploading creates it otherwise). **Switch Auth Profile** is one click away. If the target can't be determined, you're asked whether to upload anyway. The check only runs `pac` commands and reads the site folder; it doesn't read `pac`'s own configuration files.
+
+## Settings
 
 | Setting | Description |
-| ------- | ----------------- |
-| Download Latest Include Entities | Comma separated list of entities to use as includeEntities parameter in Download Latest command |
-| Download Latest Exclude Entities | Comma separated list of entities to use as excludeEntities parameter in Download Latest command |
-| Download Latest Model Version | Allows to specify version of the model to download (1 or 2). If not specified, the version 1 will be downloaded |
-| Download Portal Skip Included Entities | Allows you to skip Included Entities option in the Download Portal command |
-| Download Portal Skip Excluded Entities | Allows you to skip Excluded Entities option in the Download Portal command |
+| ------- | ----------- |
+| `portalHelper.modelVersion` | Default data model version for sites without a saved version (`2` Enhanced, `1` Standard) |
+| `portalHelper.confirmUploadEnvironment` | Opt-in check of the target environment before uploading: `never` (default), `whenChanged` or `always` |
+| `portalHelper.detectModelVersion` | Detect each site's data model with `pac pages list --verbose` (default on) |
+| `portalHelper.environment` | Optional `--environment` (ID or URL) for list, download, download-code-site, upload and migrate-datamodel. `upload-code-site`, `clone` and `bootstrap-migrate` have no such option and always use the active auth profile. Empty uses the active auth profile |
+| `portalHelper.pacPath` | Command or full path used to read `pac pages list` / `pac auth list` for the pickers |
+| `portalHelper.downloadPortal.skipIncludedEntities` | Skip the Included Entities step in Download Portal |
+| `portalHelper.downloadPortal.skipExcludedEntities` | Skip the Excluded Entities step in Download Portal |
+| `portalHelper.downloadLatest.includeEntities` | Comma separated entities to include in Download Latest |
+| `portalHelper.downloadLatest.excludeEntities` | Comma separated entities to exclude in Download Latest |
 
+Keep these in **User** settings: workspace settings inside a site folder are removed when the site is downloaded again.
 
 ## Features
 
@@ -82,82 +120,24 @@ You need to have the following prerequisites on your machine:
 
 6. Create Custom JS and Create Custom CSS
 
-    ![Download-Latest](https://github.com/OOlashyn/portal-helper-vscode/blob/master/assets/custom-css.gif?raw=true)
+    ![Custom-CSS](https://github.com/OOlashyn/portal-helper-vscode/blob/master/assets/custom-css.gif?raw=true)
+
+## Development
+
+```bash
+npm ci
+npm run lint
+npm test          # unit tests for command builders and pac output parsers
+npm run compile   # type-check and bundle to dist/
+npm run package   # build a .vsix
+```
+
+Press `F5` to launch the extension in a development host. Releases are published by pushing a `v<version>` tag that matches `package.json`.
 
 ## Contributing
 
-Found a bug? or have a feature request? - Create a pull request or an issue on [GitHub](https://github.com/OOlashyn/portal-helper-vscode)
+Found a bug or have a feature request? Create an issue or pull request on [GitHub](https://github.com/OOlashyn/portal-helper-vscode).
 
 ## License
 
-This software is released under [MIT License](http://www.opensource.org/licenses/mit-license.php)
-Calling out known issues can help limit users opening duplicate issues against your extension.
-
-## Release Notes
-
-### 1.4.1
-
-#### Changed
-
-- Switch powerpages to pages in CLI commands
-
-### 1.4.0
-
-#### Changed
-
-- Renamed extension to Power Pages Helper
-- Switch paportal to powerpages in CLI commands
-- Now "Download Portal" supports modedVersion parameter
-
-#### Added
-
-- New command Migrate to Bootstrap 5 - converts existing portal to Bootstrap 5 (creates new folder with updated portal)
-- New setting Download Latest Model Version - Allows to specify version of the model to download (1 or 2) to support Enhanced Data Model
-- New setting Download Portal Skip Included Entities - Allows you to skip Included Entities option in the Download Portal command
-- New setting Download Portal Skip Excluded Entities - Allows you to skip Excluded Entities option in the Download Portal command
-### 1.3.0
-
-#### Changed
-
-- Now "Download Portal" supports includeEntities and excludeEntities parameters
-
-#### Added
-
-- New settings for Download Latest command - Include Entities and Exclude Entities
-### 1.2.0
-
-#### Changed
-
-- Now "Upload Portal" supports deploymentProfile parameter
-
-#### Added
-
-- New command - "Create Deployment Profile" - allows to create new deployment profile
-
-### 1.1.0
-
-#### Changed
-
-- Now "Download Latest" will use current parent folder and website id from website.yml so you don't need to type folder path and portal id
-
-### 1.0.3
-
-#### Added
-
-- New command - "Download Latest" - allows to download latest changes to the portal + save portal id and folder path to reuse later
-- New keybinding for Download Latest command - CTRL+D, CTRL+L
-- New Explorer context menu command - "Create Custom JS" - allows to create custom js file for webpages, basic forms and advance form steps
-- New Explorer context menu command - "Create Custom CSS" - allows to create custom js file for webpages, basic forms and advance form steps
-
-#### Changed
-
-- Commands now support local folder path that contain white spaces
-- Uploaded bigger icon
-
-### 1.0.2
-
-Main icon update
-
-### 1.0.1
-
-Initial release
+This software is released under the [MIT License](http://www.opensource.org/licenses/mit-license.php).
