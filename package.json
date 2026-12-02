@@ -214,7 +214,7 @@
 					"portalHelper.environment": {
 						"type": "string",
 						"default": "",
-						"markdownDescription": "Optional target environment (`--environment`) for `pac pages` commands: an environment ID or URL. Leave empty to use the environment of the active auth profile. Prefer the URL when `#portalHelper.confirmUploadEnvironment#` is `whenChanged`: it is matched against the environment hosts in `.portalconfig`."
+						"markdownDescription": "Optional target environment (`--environment`): an environment ID or URL. Used by list, download, download-code-site, upload and migrate-datamodel. `upload-code-site`, `clone` and `bootstrap-migrate` have no such option and always use the active auth profile. Leave empty to use the environment of the active auth profile. Prefer the URL when `#portalHelper.confirmUploadEnvironment#` is `whenChanged`: it is matched against the environment hosts in `.portalconfig`."
 					},
 					"portalHelper.pacPath": {
 						"type": "string",

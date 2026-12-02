@@ -453,8 +453,18 @@ export class PortalActions {
         if (!(await this.uploadGuard.confirm(site))) {
             return;
         }
+        this.warnEnvironmentSettingIgnored();
 
         await this.runner.run(command, { title: `Upload code site "${site.name}"` });
+    }
+
+    /** upload-code-site has no --environment option: say so when the user set portalHelper.environment. */
+    private warnEnvironmentSettingIgnored(): void {
+        if (Settings.environment()) {
+            vscode.window.showWarningMessage(
+                "Power Pages Helper: portalHelper.environment doesn't apply to code-site uploads. pac pages upload-code-site uploads to the active auth profile's environment."
+            );
+        }
     }
 
     /** Upload / Upload Current for a code-site project: `upload-code-site --rootPath`, settings from powerpages.config.json. */
@@ -489,6 +499,7 @@ export class PortalActions {
         if (!(await this.uploadGuard.confirm(site))) {
             return;
         }
+        this.warnEnvironmentSettingIgnored();
 
         await this.runner.run(command, { title: `Upload code site "${site.name}"` });
     }

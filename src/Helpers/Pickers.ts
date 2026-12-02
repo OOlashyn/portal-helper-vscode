@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import type { ModelVersion } from './Commands';
 import { AuthProfileInfo, parseAuthProfiles, WebsiteInfo } from './PacParser';
 import { listWebsites, runPacWithProgress } from './Pac';
+import { siteIndexForFile } from './SiteClassifier';
 import { findPortalSites, PortalSite, readSite, SiteKind } from './Workspace';
 import {
     normalizeEntityList,
@@ -83,7 +84,7 @@ export async function pickFolder(title: string): Promise<string | undefined> {
 
 export interface PickSiteOptions {
     title: string;
-    /** Use the only site found without asking. */
+    /** Use the only site found, or the one containing the active editor's file, without asking. */
     autoSelectSingle?: boolean;
     /** Offer "Browse..." for a site folder outside the workspace. */
     allowBrowse?: boolean;
@@ -98,6 +99,18 @@ export async function pickPortalSite(options: PickSiteOptions): Promise<PortalSi
 
     if (sites.length === 1 && options.autoSelectSingle) {
         return sites[0];
+    }
+
+    // Several candidates (e.g. a design studio site next to a code-site project):
+    // use the one containing the file being edited, so quick commands stay prompt-free.
+    if (sites.length > 1 && options.autoSelectSingle) {
+        const active = vscode.window.activeTextEditor?.document.uri;
+        if (active?.scheme === 'file') {
+            const index = siteIndexForFile(sites.map((site) => site.root.fsPath), active.fsPath);
+            if (index >= 0) {
+                return sites[index];
+            }
+        }
     }
 
     if (sites.length === 0 && !options.allowBrowse) {

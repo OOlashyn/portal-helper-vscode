@@ -28,7 +28,7 @@ When the terminal's shell supports VS Code shell integration (PowerShell, bash, 
 | Download Portal | Download a website into a chosen folder (entities, data model, overwrite). Code sites (SPA) are downloaded with `download-code-site` automatically |
 | Download Latest | Re-download the site in the workspace, using its `website.yml`. For a code-site project, re-downloads `.powerpages-site` with `download-code-site` after a confirmation |
 | Upload Portal | Upload a site (deployment profile, data model, changed or all content) |
-| Upload Current Portal | Upload the site in the workspace without prompts. A code-site project is uploaded with `upload-code-site --rootPath`, using its `powerpages.config.json` |
+| Upload Current Portal | Upload the site in the workspace without prompts (with several sites, the one containing the file you're editing). A code-site project is uploaded with `upload-code-site --rootPath`, using its `powerpages.config.json` |
 | Set Data Model Version | Choose Enhanced (2) or Standard (1) for a downloaded site |
 | Migrate Data Model | Migrate to the Enhanced Data Model, check status, reset or revert |
 | Migrate to Bootstrap 5 | `pac pages bootstrap-migrate` for a site |
@@ -87,7 +87,7 @@ The prompt shows the environment, the auth profile, its type, which environment 
 | `portalHelper.modelVersion` | Default data model version for sites without a saved version (`2` Enhanced, `1` Standard) |
 | `portalHelper.confirmUploadEnvironment` | Opt-in check of the target environment before uploading: `never` (default), `whenChanged` or `always` |
 | `portalHelper.detectModelVersion` | Detect each site's data model with `pac pages list --verbose` (default on) |
-| `portalHelper.environment` | Optional `--environment` (ID or URL) for `pac pages` commands. Empty uses the active auth profile |
+| `portalHelper.environment` | Optional `--environment` (ID or URL) for list, download, download-code-site, upload and migrate-datamodel. `upload-code-site`, `clone` and `bootstrap-migrate` have no such option and always use the active auth profile. Empty uses the active auth profile |
 | `portalHelper.pacPath` | Command or full path used to read `pac pages list` / `pac auth list` for the pickers |
 | `portalHelper.downloadPortal.skipIncludedEntities` | Skip the Included Entities step in Download Portal |
 | `portalHelper.downloadPortal.skipExcludedEntities` | Skip the Excluded Entities step in Download Portal |

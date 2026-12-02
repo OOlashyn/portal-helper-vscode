@@ -1,24 +1,15 @@
-import * as yaml from 'js-yaml';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { manifestHost } from './PacParser';
+import { classifySite, SiteInfo, SiteKind } from './SiteClassifier';
 
-export type SiteKind = 'portal' | 'code';
+export type { SiteKind };
 
-export interface PortalSite {
+export interface PortalSite extends SiteInfo {
     /** Folder passed to pac: the site folder, or the code-site project root. */
     root: vscode.Uri;
     /** Folder holding website.yml and .portalconfig (`<root>/.powerpages-site` for code sites). */
     metadataRoot: vscode.Uri;
-    kind: SiteKind;
-    websiteId?: string;
-    name: string;
-    /** Code sites: whether powerpages.config.json exists, and values read from it. */
-    hasConfig?: boolean;
-    /** Set when powerpages.config.json exists but can't be parsed. */
-    configError?: string;
-    compiledPath?: string;
-    includeSource?: boolean;
 }
 
 /** Absolute path of a code site's build output (compiledPath may be absolute or relative to the project). */
@@ -29,9 +20,6 @@ export function compiledFolder(site: PortalSite): string | undefined {
 const WEBSITE_FILE = 'website.yml';
 const CODE_SITE_FOLDER = '.powerpages-site';
 const CODE_SITE_CONFIG = 'powerpages.config.json';
-// Design studio downloads use adx_*/mspp_* keys; code-site downloads use plain id/name.
-const WEBSITE_ID_KEYS = ['adx_websiteid', 'mspp_websiteid', 'powerpagesiteid', 'id'];
-const WEBSITE_NAME_KEYS = ['adx_name', 'mspp_name', 'name'];
 
 export async function exists(uri: vscode.Uri): Promise<boolean> {
     try {
@@ -46,84 +34,36 @@ export function baseName(uri: vscode.Uri): string {
     return path.posix.basename(uri.path);
 }
 
-function firstString(record: Record<string, unknown>, keys: string[]): string | undefined {
-    for (const key of keys) {
-        const value = record[key];
-        if (typeof value === 'string' && value.trim()) {
-            return value.trim();
-        }
-    }
-    return undefined;
-}
-
-async function readYaml(file: vscode.Uri): Promise<Record<string, unknown>> {
+/** File contents, or undefined when the file doesn't exist or can't be read. */
+async function readText(uri: vscode.Uri): Promise<string | undefined> {
     try {
-        const parsed = yaml.load(new TextDecoder().decode(await vscode.workspace.fs.readFile(file)));
-        return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+        return new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
     } catch {
-        // Unreadable file: still a site folder, just without metadata.
-        return {};
-    }
-}
-
-type JsonResult = { missing: true } | { value: Record<string, unknown> } | { error: string };
-
-async function readJson(file: vscode.Uri): Promise<JsonResult> {
-    let text: string;
-    try {
-        text = new TextDecoder().decode(await vscode.workspace.fs.readFile(file));
-    } catch {
-        return { missing: true };
-    }
-    try {
-        const parsed = JSON.parse(text);
-        return { value: parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {} };
-    } catch (error) {
-        return { error: (error as Error).message };
+        return undefined;
     }
 }
 
 /**
- * Reads a site folder. Recognises a design studio download (website.yml in the
- * folder) and a code-site project (powerpages.config.json and/or
- * .powerpages-site/website.yml). Returns undefined for any other folder.
+ * Reads a site folder: a design studio download (website.yml) or a code-site
+ * project (powerpages.config.json and/or .powerpages-site/website.yml).
+ * Returns undefined for any other folder. See classifySite for the rules.
  */
 export async function readSite(root: vscode.Uri): Promise<PortalSite | undefined> {
-    const portalFile = vscode.Uri.joinPath(root, WEBSITE_FILE);
-    if (await exists(portalFile)) {
-        const record = await readYaml(portalFile);
-        return {
-            root,
-            metadataRoot: root,
-            kind: 'portal',
-            websiteId: firstString(record, WEBSITE_ID_KEYS)?.toLowerCase(),
-            name: firstString(record, WEBSITE_NAME_KEYS) ?? baseName(root),
-        };
-    }
-
     const metadataRoot = vscode.Uri.joinPath(root, CODE_SITE_FOLDER);
-    const codeFile = vscode.Uri.joinPath(metadataRoot, WEBSITE_FILE);
-    const configFile = await readJson(vscode.Uri.joinPath(root, CODE_SITE_CONFIG));
-    const hasConfig = !('missing' in configFile);
-    const config = 'value' in configFile ? configFile.value : undefined;
-    const hasMetadata = await exists(codeFile);
-    if (!hasMetadata && !hasConfig) {
+    const websiteYml = await readText(vscode.Uri.joinPath(root, WEBSITE_FILE));
+    const info = classifySite(
+        baseName(root),
+        websiteYml !== undefined
+            ? { websiteYml }
+            : {
+                  codeWebsiteYml: await readText(vscode.Uri.joinPath(metadataRoot, WEBSITE_FILE)),
+                  configJson: await readText(vscode.Uri.joinPath(root, CODE_SITE_CONFIG)),
+              }
+    );
+    if (!info) {
         return undefined;
     }
-
-    const record = hasMetadata ? await readYaml(codeFile) : {};
-    const configName = typeof config?.siteName === 'string' ? config.siteName.trim() : undefined;
-    return {
-        root,
-        metadataRoot,
-        kind: 'code',
-        websiteId: firstString(record, WEBSITE_ID_KEYS)?.toLowerCase(),
-        name: firstString(record, WEBSITE_NAME_KEYS) ?? (configName || baseName(root)),
-        hasConfig,
-        configError: 'error' in configFile ? configFile.error : undefined,
-        compiledPath: typeof config?.compiledPath === 'string' ? config.compiledPath : undefined,
-        includeSource: config?.includeSource === true,
-    };
+    return { ...info, root, metadataRoot: info.kind === 'code' ? metadataRoot : root };
 }
 
 /**

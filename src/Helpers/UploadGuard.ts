@@ -17,10 +17,19 @@ interface TargetEnvironment {
  * commands and the site folder's own `.portalconfig`; it never reads pac's
  * private files.
  */
+/** The --environment value the upload command for this site uses (none for code sites). */
+export function uploadEnvironment(site: PortalSite): string | undefined {
+    return site.kind === 'code' ? undefined : Settings.environment();
+}
+
 export class UploadGuard {
-    /** The upload target, or a reason it couldn't be determined. */
-    private async targetEnvironment(): Promise<TargetEnvironment | { error: string }> {
-        const configured = Settings.environment();
+    /**
+     * The environment the upload command will target, or a reason it couldn't
+     * be determined. `upload-code-site` has no --environment option, so for code
+     * sites the setting is ignored and the active auth profile decides.
+     */
+    private async targetEnvironment(site: PortalSite): Promise<TargetEnvironment | { error: string }> {
+        const configured = uploadEnvironment(site);
         if (configured) {
             return {
                 host: environmentHost(configured),
@@ -61,7 +70,7 @@ export class UploadGuard {
 
         const target = await vscode.window.withProgress(
             { location: vscode.ProgressLocation.Window, title: 'Power Pages Helper: Checking target environment' },
-            () => this.targetEnvironment()
+            () => this.targetEnvironment(site)
         );
 
         if ('error' in target) {
@@ -93,6 +102,9 @@ export class UploadGuard {
         if (target.detail) {
             lines.push(target.detail, '');
         }
+        if (site.kind === 'code' && Settings.environment()) {
+            lines.push("portalHelper.environment doesn't apply: pac pages upload-code-site always uses the active auth profile.");
+        }
         if (!lastSynced) {
             lines.push('This folder has no sync record in .portalconfig.');
         } else if (target.host && !synced.some((env) => env.host === target.host)) {
@@ -110,8 +122,8 @@ export class UploadGuard {
 
         // Only now (the prompt is shown anyway) spend the extra pac calls on details.
         const [who, sites] = await Promise.all([
-            Settings.environment() ? Promise.resolve(undefined) : whoAmI().catch(() => undefined),
-            site.websiteId ? listWebsites(Settings.environment()).catch(() => undefined) : Promise.resolve(undefined),
+            uploadEnvironment(site) ? Promise.resolve(undefined) : whoAmI().catch(() => undefined),
+            site.websiteId ? listWebsites(uploadEnvironment(site)).catch(() => undefined) : Promise.resolve(undefined),
         ]);
         if (who?.environmentType) {
             lines.push(`Environment type: ${who.environmentType}`);
