@@ -35,7 +35,8 @@ All notable changes to the Power Pages Helper extension will be documented in th
 - Site discovery in the workspace folder or its immediate subfolders, with a picker when several sites are found.
 - New commands: Set Data Model Version, Migrate Data Model, Clone Portal, Download Code Site, Upload Code Site, Show Active Auth Profile.
 - Upload Portal: choose to upload changed content or all content (`--forceUploadAll`).
-- `portalHelper.environment` setting for `--environment` and `portalHelper.pacPath` setting.
+- `portalHelper.environment` setting for `--environment` (used by list, download, download-code-site, upload and migrate-datamodel; `upload-code-site`, `clone` and `bootstrap-migrate` have no such option and use the active auth profile) and `portalHelper.pacPath` setting.
+- With several sites in the workspace, Upload Current Portal uploads the one containing the file you're editing; other site pickers list that site first.
 - Create Auth Profile accepts an optional profile name. Delete Auth Profile asks for confirmation.
 - Create Custom JS/CSS and Create Deployment Profile open the new file and never overwrite an existing one.
 - Input validation for website IDs, and every value placed in a terminal command (typed, browsed, workspace folder or setting) is checked for characters that would break quoting or be expanded by the shell (`"`, `` ` ``, `$`).

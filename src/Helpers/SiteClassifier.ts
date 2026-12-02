@@ -9,6 +9,14 @@ import * as path from 'path';
 
 export type SiteKind = 'portal' | 'code';
 
+/** Names that mark a folder as a site folder or code-site project. */
+export const SITE_MARKERS = ['website.yml', 'powerpages.config.json', '.powerpages-site'];
+
+/** Whether a folder listing contains any site marker (case-insensitive, as pac writes these names in lower case). */
+export function hasSiteMarker(entryNames: string[]): boolean {
+    return entryNames.some((name) => SITE_MARKERS.includes(name.toLowerCase()));
+}
+
 /** Contents of the files that identify a site folder; undefined when the file doesn't exist. */
 export interface FolderFiles {
     /** `<folder>/website.yml`: design studio download. */
@@ -99,9 +107,16 @@ export function classifySite(folderName: string, files: FolderFiles): SiteInfo |
     };
 }
 
-/** Index of the site root that contains the file (the deepest match), or -1. */
-export function siteIndexForFile(siteRoots: string[], filePath: string): number {
-    const normalize = (value: string) => path.resolve(value).toLowerCase();
+/**
+ * Index of the site root that contains the file (the deepest match), or -1.
+ * Paths are compared without case only on Windows, whose file system ignores it.
+ */
+export function siteIndexForFile(
+    siteRoots: string[],
+    filePath: string,
+    ignoreCase: boolean = process.platform === 'win32'
+): number {
+    const normalize = (value: string) => (ignoreCase ? path.resolve(value).toLowerCase() : path.resolve(value));
     const file = normalize(filePath);
     let best = -1;
     let bestLength = -1;

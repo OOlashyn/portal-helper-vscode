@@ -207,6 +207,7 @@ export class PortalActions {
         const site = await pickPortalSite({
             title,
             autoSelectSingle: currentPortal,
+            preferActiveEditor: currentPortal,
             allowBrowse: !currentPortal,
             kinds: ['portal', 'code'],
         });
@@ -458,9 +459,12 @@ export class PortalActions {
         await this.runner.run(command, { title: `Upload code site "${site.name}"` });
     }
 
-    /** upload-code-site has no --environment option: say so when the user set portalHelper.environment. */
+    private environmentWarningShown = false;
+
+    /** upload-code-site has no --environment option: say so (once per session) when the user set portalHelper.environment. */
     private warnEnvironmentSettingIgnored(): void {
-        if (Settings.environment()) {
+        if (Settings.environment() && !this.environmentWarningShown) {
+            this.environmentWarningShown = true;
             vscode.window.showWarningMessage(
                 "Power Pages Helper: portalHelper.environment doesn't apply to code-site uploads. pac pages upload-code-site uploads to the active auth profile's environment."
             );

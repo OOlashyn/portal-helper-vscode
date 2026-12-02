@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import * as path from 'path';
-import { classifySite, siteIndexForFile } from '../Helpers/SiteClassifier';
+import { classifySite, hasSiteMarker, siteIndexForFile } from '../Helpers/SiteClassifier';
 
 // website.yml contents as written by pac (design studio and code-site downloads).
 const DESIGN_STUDIO_WEBSITE = [
@@ -80,8 +80,25 @@ describe('siteIndexForFile', () => {
         assert.strictEqual(siteIndexForFile(roots, path.join(base, 'spa-app', 'nested', 'file.ts')), 2);
     });
 
+    it('compares case only where the file system does', () => {
+        const mixed = [path.join(base, 'Contoso'), path.join(base, 'contoso')];
+        const file = path.join(base, 'contoso', 'website.yml');
+        assert.strictEqual(siteIndexForFile(mixed, file, false), 1);
+        assert.strictEqual(siteIndexForFile([path.join(base, 'Contoso')], file, true), 0);
+        assert.strictEqual(siteIndexForFile([path.join(base, 'Contoso')], file, false), -1);
+    });
+
     it("doesn't match sibling folders with a common prefix or files outside", () => {
         assert.strictEqual(siteIndexForFile(roots, path.join(base, 'portal-ab', 'x.yml')), -1);
         assert.strictEqual(siteIndexForFile(roots, path.join(base, 'README.md')), -1);
+    });
+});
+
+describe('hasSiteMarker', () => {
+    it('spots site folders and code-site projects from a folder listing', () => {
+        assert.ok(hasSiteMarker(['web-pages', 'website.yml']));
+        assert.ok(hasSiteMarker(['src', 'powerpages.config.json', 'package.json']));
+        assert.ok(hasSiteMarker(['.powerpages-site']));
+        assert.ok(!hasSiteMarker(['src', 'package.json', 'README.md']));
     });
 });

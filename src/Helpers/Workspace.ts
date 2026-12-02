@@ -1,7 +1,7 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { manifestHost } from './PacParser';
-import { classifySite, SiteInfo, SiteKind } from './SiteClassifier';
+import { classifySite, FolderFiles, hasSiteMarker, SiteInfo, SiteKind } from './SiteClassifier';
 
 export type { SiteKind };
 
@@ -34,7 +34,6 @@ export function baseName(uri: vscode.Uri): string {
     return path.posix.basename(uri.path);
 }
 
-/** File contents, or undefined when the file doesn't exist or can't be read. */
 async function readText(uri: vscode.Uri): Promise<string | undefined> {
     try {
         return new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
@@ -46,20 +45,38 @@ async function readText(uri: vscode.Uri): Promise<string | undefined> {
 /**
  * Reads a site folder: a design studio download (website.yml) or a code-site
  * project (powerpages.config.json and/or .powerpages-site/website.yml).
- * Returns undefined for any other folder. See classifySite for the rules.
+ * Returns undefined for any other folder. One directory listing decides
+ * whether anything is read at all; see classifySite for the rules.
  */
 export async function readSite(root: vscode.Uri): Promise<PortalSite | undefined> {
+    let names: string[];
+    try {
+        names = (await vscode.workspace.fs.readDirectory(root)).map(([name]) => name);
+    } catch {
+        return undefined;
+    }
+    if (!hasSiteMarker(names)) {
+        return undefined;
+    }
+    const has = (name: string) => names.some((entry) => entry.toLowerCase() === name);
+
     const metadataRoot = vscode.Uri.joinPath(root, CODE_SITE_FOLDER);
-    const websiteYml = await readText(vscode.Uri.joinPath(root, WEBSITE_FILE));
-    const info = classifySite(
-        baseName(root),
-        websiteYml !== undefined
-            ? { websiteYml }
-            : {
-                  codeWebsiteYml: await readText(vscode.Uri.joinPath(metadataRoot, WEBSITE_FILE)),
-                  configJson: await readText(vscode.Uri.joinPath(root, CODE_SITE_CONFIG)),
-              }
-    );
+    let files: FolderFiles;
+    if (has(WEBSITE_FILE)) {
+        // An existing but unreadable website.yml still marks a design studio site.
+        files = { websiteYml: (await readText(vscode.Uri.joinPath(root, WEBSITE_FILE))) ?? '' };
+    } else {
+        files = {
+            codeWebsiteYml: has(CODE_SITE_FOLDER)
+                ? await readText(vscode.Uri.joinPath(metadataRoot, WEBSITE_FILE))
+                : undefined,
+            configJson: has(CODE_SITE_CONFIG)
+                ? ((await readText(vscode.Uri.joinPath(root, CODE_SITE_CONFIG))) ?? '')
+                : undefined,
+        };
+    }
+
+    const info = classifySite(baseName(root), files);
     if (!info) {
         return undefined;
     }

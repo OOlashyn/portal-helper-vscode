@@ -84,8 +84,14 @@ export async function pickFolder(title: string): Promise<string | undefined> {
 
 export interface PickSiteOptions {
     title: string;
-    /** Use the only site found, or the one containing the active editor's file, without asking. */
+    /** Use the only site found without asking. */
     autoSelectSingle?: boolean;
+    /**
+     * With several sites, use the one containing the active editor's file
+     * without asking. Only for commands where "the current site" is the point
+     * (Upload Current); others list that site first instead.
+     */
+    preferActiveEditor?: boolean;
     /** Offer "Browse..." for a site folder outside the workspace. */
     allowBrowse?: boolean;
     /** Site types the command works with (default: design studio sites only). */
@@ -101,15 +107,18 @@ export async function pickPortalSite(options: PickSiteOptions): Promise<PortalSi
         return sites[0];
     }
 
-    // Several candidates (e.g. a design studio site next to a code-site project):
-    // use the one containing the file being edited, so quick commands stay prompt-free.
-    if (sites.length > 1 && options.autoSelectSingle) {
-        const active = vscode.window.activeTextEditor?.document.uri;
-        if (active?.scheme === 'file') {
-            const index = siteIndexForFile(sites.map((site) => site.root.fsPath), active.fsPath);
-            if (index >= 0) {
-                return sites[index];
-            }
+    // Several candidates: the site containing the file being edited is used
+    // directly (preferActiveEditor) or listed first.
+    let activeIndex = -1;
+    const active = vscode.window.activeTextEditor?.document.uri;
+    if (sites.length > 1 && active?.scheme === 'file') {
+        activeIndex = siteIndexForFile(sites.map((site) => site.root.fsPath), active.fsPath);
+        if (activeIndex >= 0 && options.preferActiveEditor) {
+            return sites[activeIndex];
+        }
+        if (activeIndex > 0) {
+            sites.unshift(...sites.splice(activeIndex, 1));
+            activeIndex = 0;
         }
     }
 
@@ -122,9 +131,11 @@ export async function pickPortalSite(options: PickSiteOptions): Promise<PortalSi
         return undefined;
     }
 
-    const items: ValueItem<PortalSite | typeof BROWSE>[] = sites.map((site) => ({
+    const items: ValueItem<PortalSite | typeof BROWSE>[] = sites.map((site, index) => ({
         label: `${site.kind === 'code' ? '$(code)' : '$(globe)'} ${site.name}`,
-        description: site.kind === 'code' ? `Code site · ${site.root.fsPath}` : site.root.fsPath,
+        description:
+            (index === activeIndex ? 'Open file · ' : '') +
+            (site.kind === 'code' ? `Code site · ${site.root.fsPath}` : site.root.fsPath),
         detail: site.websiteId,
         value: site,
     }));
