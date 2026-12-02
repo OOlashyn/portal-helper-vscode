@@ -16,6 +16,9 @@ jobs:
   publish:
     needs: verify
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub release
+      id-token: write # Marketplace Trusted Publishing (OIDC), no stored token
 
     steps:
       - uses: actions/checkout@v4
@@ -36,10 +39,10 @@ jobs:
 
       - run: npx vsce package --out portal-helper-vscode.vsix
 
+      # Authenticates through the publisher's Trusted Publishing policy, which
+      # must name this repository and the workflow file release.yml.
       - name: Publish to Visual Studio Marketplace
-        run: npx vsce publish --packagePath portal-helper-vscode.vsix
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: npx vsce publish --oidc --packagePath portal-helper-vscode.vsix
 
       - name: Create GitHub release
         if: startsWith(github.ref, 'refs/tags/')
