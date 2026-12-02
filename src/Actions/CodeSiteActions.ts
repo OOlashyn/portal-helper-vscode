@@ -1,11 +1,9 @@
-import * as path from 'path';
 import * as vscode from 'vscode';
 import { Commands, MigrationMode } from '../Helpers/Commands';
-import { inputText, pickFolder, pickWebsite, pickYesNo } from '../Helpers/Pickers';
+import { pickWebsite, pickYesNo } from '../Helpers/Pickers';
 import { DataModelService } from '../Helpers/DataModel';
 import { PacRunner } from '../Helpers/PacRunner';
 import { Settings } from '../Helpers/Settings';
-import { readSite } from '../Helpers/Workspace';
 
 type MigrationAction = 'migrate' | 'status' | 'reset' | 'revert';
 
@@ -14,52 +12,6 @@ export class CodeSiteActions {
         private readonly dataModel: DataModelService,
         private readonly runner: PacRunner
     ) { }
-
-    public async UploadCodeSite(): Promise<void> {
-        const title = 'Upload Code Site';
-
-        const rootPath = await pickFolder(`${title}: project root folder`);
-        if (!rootPath) {
-            return;
-        }
-
-        // With powerpages.config.json, pac reads compiledPath and siteName from it.
-        const project = await readSite(vscode.Uri.file(rootPath));
-        if (project?.kind === 'code' && project.hasConfig) {
-            await this.runner.run(Commands.UploadCodeSite({ rootPath }), {
-                title: `Upload code site "${project.name}"`,
-            });
-            return;
-        }
-
-        const compiled = await inputText({
-            title,
-            prompt: 'Compiled output folder, absolute or relative to the project root (optional)',
-            placeHolder: 'dist',
-            optional: true,
-        });
-        if (compiled === undefined) {
-            return;
-        }
-
-        const siteName = await inputText({
-            title,
-            prompt: 'Site name (optional)',
-            optional: true,
-        });
-        if (siteName === undefined) {
-            return;
-        }
-
-        await this.runner.run(
-            Commands.UploadCodeSite({
-                rootPath,
-                compiledPath: compiled ? path.resolve(rootPath, compiled) : undefined,
-                siteName: siteName || undefined,
-            }),
-            { title: `Upload code site from ${path.basename(rootPath)}` }
-        );
-    }
 
     public async MigrateDataModel(): Promise<void> {
         const title = 'Migrate Data Model';

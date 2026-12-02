@@ -100,6 +100,13 @@ export class UploadGuard {
         } else if (target.host !== lastSynced) {
             lines.push(`Last synced with: ${lastSynced}`);
         }
+        if (!target.host && mode === 'whenChanged') {
+            // .portalconfig manifests are named by host, so an ID or name can't be matched.
+            lines.push(
+                "The target has no environment URL, so it can't be compared with .portalconfig and this check asks every time. " +
+                    'Set portalHelper.environment to the environment URL to avoid that.'
+            );
+        }
 
         // Only now (the prompt is shown anyway) spend the extra pac calls on details.
         const [who, sites] = await Promise.all([

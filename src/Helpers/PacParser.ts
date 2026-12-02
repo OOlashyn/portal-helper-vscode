@@ -276,7 +276,10 @@ export function environmentHost(value: string | undefined): string | undefined {
  * "ecoflux", "Sample React Portal" -> "sample-react-portal",
  * "CLI Portal - site-8xhnc" -> "cli-portal---site-8xhnc"). Best effort: used
  * only to warn that a download may not land in the folder the user has open.
+ * Undefined for names with characters beyond letters, digits, spaces and
+ * hyphens, where pac's rule hasn't been observed.
  */
-export function pacSiteFolderName(siteName: string): string {
-    return siteName.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
+export function pacSiteFolderName(siteName: string): string | undefined {
+    const name = siteName.trim();
+    return /^[A-Za-z0-9 -]+$/.test(name) ? name.toLowerCase().replace(/ /g, '-') : undefined;
 }

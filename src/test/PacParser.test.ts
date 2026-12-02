@@ -16,6 +16,11 @@ describe('pacSiteFolderName', () => {
         assert.strictEqual(pacSiteFolderName('Sample React Portal'), 'sample-react-portal');
         assert.strictEqual(pacSiteFolderName('CLI Portal - site-8xhnc'), 'cli-portal---site-8xhnc');
     });
+
+    it("doesn't guess for names with characters whose mapping wasn't observed", () => {
+        assert.strictEqual(pacSiteFolderName('Café Portal'), undefined);
+        assert.strictEqual(pacSiteFolderName("Partner's site"), undefined);
+    });
 });
 
 describe('environmentHost', () => {

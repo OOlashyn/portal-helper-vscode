@@ -13,9 +13,17 @@ export interface PortalSite {
     kind: SiteKind;
     websiteId?: string;
     name: string;
-    /** Code sites: whether powerpages.config.json exists, and its compiledPath. */
+    /** Code sites: whether powerpages.config.json exists, and values read from it. */
     hasConfig?: boolean;
+    /** Set when powerpages.config.json exists but can't be parsed. */
+    configError?: string;
     compiledPath?: string;
+    includeSource?: boolean;
+}
+
+/** Absolute path of a code site's build output (compiledPath may be absolute or relative to the project). */
+export function compiledFolder(site: PortalSite): string | undefined {
+    return site.compiledPath ? path.resolve(site.root.fsPath, site.compiledPath) : undefined;
 }
 
 const WEBSITE_FILE = 'website.yml';
@@ -58,12 +66,20 @@ async function readYaml(file: vscode.Uri): Promise<Record<string, unknown>> {
     }
 }
 
-async function readJson(file: vscode.Uri): Promise<Record<string, unknown> | undefined> {
+type JsonResult = { missing: true } | { value: Record<string, unknown> } | { error: string };
+
+async function readJson(file: vscode.Uri): Promise<JsonResult> {
+    let text: string;
     try {
-        const parsed = JSON.parse(new TextDecoder().decode(await vscode.workspace.fs.readFile(file)));
-        return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+        text = new TextDecoder().decode(await vscode.workspace.fs.readFile(file));
     } catch {
-        return undefined;
+        return { missing: true };
+    }
+    try {
+        const parsed = JSON.parse(text);
+        return { value: parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {} };
+    } catch (error) {
+        return { error: (error as Error).message };
     }
 }
 
@@ -87,9 +103,11 @@ export async function readSite(root: vscode.Uri): Promise<PortalSite | undefined
 
     const metadataRoot = vscode.Uri.joinPath(root, CODE_SITE_FOLDER);
     const codeFile = vscode.Uri.joinPath(metadataRoot, WEBSITE_FILE);
-    const config = await readJson(vscode.Uri.joinPath(root, CODE_SITE_CONFIG));
+    const configFile = await readJson(vscode.Uri.joinPath(root, CODE_SITE_CONFIG));
+    const hasConfig = !('missing' in configFile);
+    const config = 'value' in configFile ? configFile.value : undefined;
     const hasMetadata = await exists(codeFile);
-    if (!hasMetadata && !config) {
+    if (!hasMetadata && !hasConfig) {
         return undefined;
     }
 
@@ -101,8 +119,10 @@ export async function readSite(root: vscode.Uri): Promise<PortalSite | undefined
         kind: 'code',
         websiteId: firstString(record, WEBSITE_ID_KEYS)?.toLowerCase(),
         name: firstString(record, WEBSITE_NAME_KEYS) ?? (configName || baseName(root)),
-        hasConfig: config !== undefined,
+        hasConfig,
+        configError: 'error' in configFile ? configFile.error : undefined,
         compiledPath: typeof config?.compiledPath === 'string' ? config.compiledPath : undefined,
+        includeSource: config?.includeSource === true,
     };
 }
 

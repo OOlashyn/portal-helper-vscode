@@ -14,7 +14,8 @@ import { DataModelService, modelLabel } from '../Helpers/DataModel';
 import { PacRunner } from '../Helpers/PacRunner';
 import { Settings, SiteState } from '../Helpers/Settings';
 import { UploadGuard } from '../Helpers/UploadGuard';
-import { baseName, exists, listDeploymentProfiles, PortalSite } from '../Helpers/Workspace';
+import * as path from 'path';
+import { baseName, compiledFolder, exists, listDeploymentProfiles, PortalSite, readSite } from '../Helpers/Workspace';
 import { pacSiteFolderName } from '../Helpers/PacParser';
 
 const NO_PROFILE = 'No deployment profile';
@@ -359,7 +360,9 @@ export class PortalActions {
     private async downloadLatestCodeSite(site: PortalSite, parentPath: string): Promise<void> {
         const lines = [
             `Files in ${site.metadataRoot.fsPath} are replaced with the version from the environment.`,
-            'Your source code and build output outside .powerpages-site are not part of this download.',
+            site.includeSource
+                ? 'This project uploads its source code (includeSource), so source files stored with the site may replace your local copies too. Commit or stash local changes first.'
+                : 'If the site stores source code (uploaded with includeSource), those source files may replace your local copies too.',
         ];
         const expected = pacSiteFolderName(site.name);
         if (expected && expected !== baseName(site.root).toLowerCase()) {
@@ -390,8 +393,78 @@ export class PortalActions {
         );
     }
 
+    /**
+     * Upload Code Site: a project with powerpages.config.json goes through the
+     * same checks as Upload Current; otherwise the build folder and site name
+     * are asked for. Design studio folders are redirected to Upload Portal.
+     */
+    public async UploadCodeSite(): Promise<void> {
+        const title = 'Upload Code Site';
+
+        const rootPath = await pickFolder(`${title}: project root folder`);
+        if (!rootPath) {
+            return;
+        }
+        const root = vscode.Uri.file(rootPath);
+        const project = await readSite(root);
+
+        if (project?.kind === 'portal') {
+            const choice = await vscode.window.showErrorMessage(
+                `Power Pages Helper: ${project.name} is a design studio site (website.yml), not a code site.`,
+                'Upload Portal'
+            );
+            if (choice) {
+                void vscode.commands.executeCommand('portal-helper-vscode.upload');
+            }
+            return;
+        }
+        if (project?.hasConfig) {
+            return this.uploadCodeSiteProject(project);
+        }
+
+        const compiled = await inputText({
+            title,
+            prompt: 'Compiled output folder, absolute or relative to the project root',
+            placeHolder: 'dist',
+        });
+        if (compiled === undefined) {
+            return;
+        }
+        const compiledPath = path.resolve(rootPath, compiled);
+        if (!(await exists(vscode.Uri.file(compiledPath)))) {
+            vscode.window.showErrorMessage(
+                `Power Pages Helper: Build output ${compiledPath} wasn't found. Build the site first (for example npm run build).`
+            );
+            return;
+        }
+
+        const siteName = await inputText({ title, prompt: 'Site name (optional)', optional: true });
+        if (siteName === undefined) {
+            return;
+        }
+
+        const command = Commands.UploadCodeSite({ rootPath, compiledPath, siteName: siteName || undefined });
+        const site: PortalSite = project ?? {
+            root,
+            metadataRoot: vscode.Uri.joinPath(root, '.powerpages-site'),
+            kind: 'code',
+            name: siteName || baseName(root),
+        };
+        if (!(await this.uploadGuard.confirm(site))) {
+            return;
+        }
+
+        await this.runner.run(command, { title: `Upload code site "${site.name}"` });
+    }
+
     /** Upload / Upload Current for a code-site project: `upload-code-site --rootPath`, settings from powerpages.config.json. */
     private async uploadCodeSiteProject(site: PortalSite): Promise<void> {
+        if (site.configError) {
+            vscode.window.showErrorMessage(
+                `Power Pages Helper: powerpages.config.json in ${site.root.fsPath} isn't valid JSON: ${site.configError}`
+            );
+            return;
+        }
         if (!site.hasConfig) {
             const choice = await vscode.window.showErrorMessage(
                 `Power Pages Helper: ${site.name} has no powerpages.config.json, so pac doesn't know which build output to upload. ` +
@@ -404,9 +477,10 @@ export class PortalActions {
             return;
         }
 
-        if (site.compiledPath && !(await exists(vscode.Uri.joinPath(site.root, site.compiledPath)))) {
+        const buildFolder = compiledFolder(site);
+        if (buildFolder && !(await exists(vscode.Uri.file(buildFolder)))) {
             vscode.window.showErrorMessage(
-                `Power Pages Helper: Build output "${site.compiledPath}" wasn't found in ${site.root.fsPath}. Build the site first (for example npm run build).`
+                `Power Pages Helper: Build output ${buildFolder} wasn't found. Build the site first (for example npm run build).`
             );
             return;
         }
@@ -421,8 +495,11 @@ export class PortalActions {
 
     private requireWebsiteId(site: PortalSite): boolean {
         if (!site.websiteId) {
+            const file = vscode.Uri.joinPath(site.metadataRoot, 'website.yml').fsPath;
             vscode.window.showErrorMessage(
-                `Power Pages Helper: No website ID found in ${vscode.Uri.joinPath(site.root, 'website.yml').fsPath}`
+                site.kind === 'code'
+                    ? `Power Pages Helper: ${site.name} has no website ID yet (${file}). Upload it once, or download it with Download Code Site.`
+                    : `Power Pages Helper: No website ID found in ${file}`
             );
             return false;
         }
